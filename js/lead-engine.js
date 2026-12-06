@@ -109,6 +109,8 @@ E.INDUSTRIES = {
                  titles:['owner','founder','managing director','director','operations manager']},
   construction: {label:'Construction', osm:['office=construction_company','craft=builder','office=architect','office=engineer'], kw:['construction company','builders','civil engineering','contractors'], rel:14, auto:15,
                  titles:['owner','managing director','director','operations director','operations manager','office manager','finance manager']},
+  trades:       {label:'Contractors & trades', osm:['craft=plumber','craft=electrician','craft=roofer','craft=carpenter','craft=painter','craft=hvac','craft=gardener'], kw:['plumber','electrician','roofing contractor','builder','hvac','landscaping'], rel:17, auto:15,
+                 titles:['owner','founder','managing director','director','operations manager','office manager','general manager']},
   healthcare:   {label:'Healthcare administration', osm:['amenity=clinic','amenity=doctors','amenity=dentist','healthcare=physiotherapist'], kw:['medical practice','dental practice','physiotherapy practice'], rel:14, auto:16, sensitive:true,
                  titles:['practice manager','office manager','owner','director','head of administration']},
   retail:       {label:'Retail & distribution', osm:['shop=wholesale','shop=trade','office=distributor'], kw:['wholesale','distributor','supplier'], rel:13, auto:15,
@@ -118,7 +120,7 @@ E.INDUSTRIES = {
 };
 E.SENIOR = ['founder','owner','managing director','ceo','chief executive','principal','managing partner','director','partner','operations director','operations manager','practice manager','office manager','head of operations','head of administration','it manager','finance manager','business development director','general manager','coo','cfo','cto'];
 
-E.SERVICES = ['AI consultancy','Business process automation','AI-powered assistants','Customer enquiry automation','CRM integrations','Workflow automation','Website development','Web applications','Internal business systems','Customer portals','Dashboards','API integrations','Custom software'];
+E.SERVICES = ['Google & Meta ads','SEO & Google Business Profile','AI consultancy','Business process automation','AI-powered assistants','Customer enquiry automation','CRM integrations','Workflow automation','Website development','Web applications','Internal business systems','Customer portals','Dashboards','API integrations','Custom software'];
 
 E.REVIEW = ['New','Reviewed','Approved for contact','Contacted','Meeting booked','Unsuitable','Do not contact','Transferred'];
 E.PERMISSION = ['Permission confirmed','Consent required','Consent request permitted','Contact restricted','Opted out','Do not contact','Compliance review required'];
@@ -363,6 +365,10 @@ E.matchServices = function(lead){
   if(['recruitment','property','insurance'].includes(i)) add('CRM integrations', 'High volumes of candidates, tenants or policy holders benefit from a connected CRM.');
   if(['consulting','financial','other'].includes(i)) add('AI consultancy', 'A practical AI and automation assessment would identify quick wins.');
   if(!w.chat && (w.status === 'Website found')) add('AI-powered assistants', 'No chat or WhatsApp assistant was identified; an assistant could answer common questions and capture leads after hours.');
+  // growth marketing: ads only make sense once there is a working site to send people to
+  const adsFit = ['trades','law','accounting','financial','insurance','property','recruitment','consulting','logistics','construction'].includes(i);
+  if(w.status !== 'Website found' || w.outdated) add('SEO & Google Business Profile', 'People searching locally for this service are unlikely to find them: ' + (w.status === 'Website found' ? 'the site looks dated.' : 'no working website was found.'));
+  else if(adsFit) add('Google & Meta ads', 'Targeted ads could bring a steady flow of new enquiries, with each one answered and followed up automatically.');
   return s.slice(0, 5);
 };
 E.angle = function(lead){
@@ -467,8 +473,27 @@ E.callScript = function(lead, contact, me){
     `Recommended services to mention: ${(o.services || []).slice(0, 3).map(s => s.name).join(', ') || 'Business process automation'}.`
   ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
 };
+/* International prospects (UK, US, Australia, UAE...) get neutral wording instead of POPIA references */
+E.isIntl = lead => { const cc = ((lead || {}).company || {}).countryCode; return !!(cc && cc !== 'ZA'); };
 E.consentRequest = function(lead, contact, me, optOutUrl){
   const c = lead.company || {};
+  if(E.isIntl(lead)) return {
+    subject: `${me.company}: may we send you information?`,
+    body: [
+      `Dear ${contact && contact.name ? contact.name.split(' ')[0] : 'Sir/Madam'},`,
+      ``,
+      `My name is ${me.name} from ${me.company}. We help businesses such as ${c.name || 'yours'} reduce admin through automation, AI tools and better websites, working in your business hours.`,
+      ``,
+      `Before sending you anything further, we'd like your permission. We found your business contact details on ${((lead.sources || [])[0] || {}).provider || 'a public business listing'}.`,
+      ``,
+      `If you would like to hear from us about: ${(lead.opportunity && lead.opportunity.services || []).slice(0, 3).map(s => s.name).join(', ') || 'our automation services'}, simply reply "YES" to this email.`,
+      ``,
+      `If you do not reply, we will not contact you again for marketing purposes. To opt out of any further contact, reply "STOP"${optOutUrl ? ' or use this link: ' + optOutUrl : ''}.`,
+      ``,
+      `Kind regards,`,
+      `${me.name}`, `${me.company}`, [me.phone, me.email].filter(Boolean).join(' · '), me.website || '', me.address || ''
+    ].filter((l, k, a) => !(l === '' && k === a.length - 1)).join('\n')
+  };
   return {
     subject: `${me.company}: may we send you information?`,
     body: [
@@ -534,6 +559,16 @@ E.noticeLine = function(lead, svcName){
   return hit ? `We had a quick look and noticed ${hit[1]}.` : '';
 };
 E.PITCH = {
+  'Google & Meta ads': {
+    subject: c => `${c.name}: more enquiries from people already searching`,
+    hook: c => `Right now someone nearby is searching for exactly what ${c.name} does. The question is whether they find you or the firm down the road.`,
+    point: 'Google and Meta ads aimed at the clients you actually want, with a landing page and instant follow-up, so every enquiry gets an answer.',
+    bullets: ['Ads shown to people already looking for your service', 'Every enquiry answered within seconds', 'A plain-English report each month: spend, enquiries, cost per client']},
+  'SEO & Google Business Profile': {
+    subject: c => `${c.name}: being found on Google`,
+    hook: c => `When people search for ${(E.INDUSTRIES[c.industry] || {label: 'your service'}).label.toLowerCase()} near them, ${c.name} should be one of the first names they see.`,
+    point: 'We set up and tidy your Google Business Profile and website so you show up in local searches and on Google Maps.',
+    bullets: ['A complete, verified Google Business Profile', 'A fast, mobile-friendly site Google can read', 'Reviews and enquiries flowing into one place']},
   'Website development': {
     subject: c => `${c.name}: what clients see when they Google you`,
     hook: c => `When someone in ${c.city || 'your area'} searches for ${/^[aeiou]/.test(noun(c.industry)) ? 'an' : 'a'} ${noun(c.industry)}, they decide in seconds who looks trustworthy. ${c.name} should win that moment, every time.`,
@@ -630,12 +665,16 @@ E.proposal = function(lead, contact, me, opts){
     greeting: first ? `Hi ${first},` : 'Good day,',
     hook: P.hook(c),
     noticed: E.noticeLine(lead, svc.name),
-    point: P.point, bullets: P.bullets.slice(0, 3), offer, cta,
-    intro: `I'm ${me.name || 'the team'} from ${me.company || 'BEMO-SOLUTIONS'}. We help South African businesses work smarter with automation, AI and modern websites.`,
+    point: P.point, bullets: P.bullets.slice(0, 3).map(b => E.isIntl(lead) && /South African team/.test(b) ? 'Support live in your business hours' : b), offer, cta,
+    intro: E.isIntl(lead)
+      ? `I'm ${me.name || 'the team'} from ${me.company || 'BEMO-SOLUTIONS'}. We help businesses in ${/^United /.test(c.country || '') ? 'the ' + c.country : (c.country || 'your region')} work smarter with automation, AI and modern websites, working in your business hours.`
+      : `I'm ${me.name || 'the team'} from ${me.company || 'BEMO-SOLUTIONS'}. We help South African businesses work smarter with automation, AI and modern websites.`,
     site, siteUrl, sender: me,
     replyMailto: me.email ? 'mailto:' + me.email + '?subject=' + encodeURIComponent((mode === 'first' ? 'YES: ' : 'Free call: ') + c.name) + '&body=' + encodeURIComponent(mode === 'first' ? 'YES, please send me the walkthrough.\n\n' : 'Hi ' + (me.name || '').split(' ')[0] + ',\n\nA good time for the call would be: \n\n') : '',
     footer: (mode === 'first'
-      ? `Why you received this: we found ${poss(c.name)} business contact details on ${src}. Under section 69 of POPIA we may contact you once to ask whether you'd like to hear from us.`
+      ? (E.isIntl(lead)
+        ? `Why you received this: we found ${poss(c.name)} business contact details on ${src} and believe this is relevant to your business. This is a one-off message.`
+        : `Why you received this: we found ${poss(c.name)} business contact details on ${src}. Under section 69 of POPIA we may contact you once to ask whether you'd like to hear from us.`)
       : `You're receiving this because you agreed to hear from ${me.company || 'us'}.`) +
       ` To never hear from us again, reply STOP${opts.optOutUrl ? ' or use this link: ' + opts.optOutUrl : ''}.`,
     optOutUrl: opts.optOutUrl || ''

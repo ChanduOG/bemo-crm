@@ -127,7 +127,7 @@ function leadsTab(){
     <div class="row wrap" style="gap:8px;margin-bottom:12px">${chips.map(c => `<button class="fchip ${isOn(c[0]) ? 'on' : ''}" data-a="laChip" data-id="${c[0]}">${c[1]} <span class="ct">${c[2]}</span></button>`).join('')}</div>
     <div class="card"><div class="card-b" style="padding-bottom:6px"><div class="la-filters">
       <div class="inp-wrap la-search">${ic('search', 14)}<input class="inp sm" id="la-q" placeholder="Search business, town, contact…" value="${esc(f.q)}" data-in="laQ" autocomplete="off"></div>
-      ${sl('ind', Object.keys(IND).map(i => [i, IND[i].label]), f.ind, 'All industries')}${sl('prov', PROV, f.prov, 'All provinces')}${sl('city', cities, f.city, 'All towns')}
+      ${sl('ind', Object.keys(IND).map(i => [i, IND[i].label]), f.ind, 'All industries')}${sl('prov', PROV.concat(uniq(all.map(l => (l.company || {}).province).filter(p => p && !PROV.includes(p))).sort()), f.prov, 'All regions')}${sl('city', cities, f.city, 'All towns')}
       ${sl('min', [['50', '50+'], ['70', '70+'], ['85', '85+']], f.min, 'Any score')}${sl('ver', LE.VERIFY, f.ver, 'Any verification')}
       ${sl('contact', [['phone', 'Has a phone'], ['vphone', 'Verified phone'], ['vemail', 'Verified email'], ['dm', 'Decision-maker named']], f.contact, 'Any contact details')}
       ${sl('web', [['none', 'No website found'], ['outdated', 'Weak / no website'], ['has', 'Has a website']], f.web, 'Any website')}
@@ -183,6 +183,7 @@ function detail(l){
     ${l.enrichRequested ? `<div class="callout" style="margin-bottom:14px">${ic('loader', 15)}<span>Enrichment approved. The engine will look this business up on its next run.</span></div>` : ''}
     <div class="grid g-21">
       <div class="stack">
+        ${draftCard(l)}
         ${card(`${ic('users', 15)} Who to contact`, (l.contacts || []).length ? `<div class="col gap-12">${(l.contacts || []).slice().sort((a, b) => (b.id === l.bestContactId) - (a.id === l.bestContactId)).map(contactRow).join('')}</div>` : empty('user-search', 'No named people yet', c.domain ? 'Approve enrichment to look up decision-makers, or call the business number and ask for the owner or practice manager.' : 'No website domain is known, so email lookups aren’t possible. Call the business number and ask for the owner.'), {act: done ? '' : `<button class="btn ghost xs" data-a="laAddContact" data-id="${l.id}">${ic('plus', 12)}Add person</button>`})}
         ${card(`${ic('building-2', 15)} Company`, `<dl class="kv"><dt>Name</dt><dd>${esc(c.name)}${c.tradingName ? `<div class="muted xs">Trading as ${esc(c.tradingName)}</div>` : ''}</dd><dt>Industry</dt><dd>${esc(c.category || (IND[l.industry] || IND.other).label)}</dd>
           <dt>Address</dt><dd>${mask(c.address)}</dd><dt>Town</dt><dd>${esc([c.city, c.province].filter(Boolean).join(', ') || '—')}</dd><dt>Website</dt><dd>${c.website ? `<a href="${esc(/^https?:/.test(c.website) ? c.website : 'https://' + c.website)}" target="_blank" rel="noopener">${esc(c.domain || c.website)}</a>` : '<span class="muted">None found</span>'}</dd>
@@ -227,6 +228,32 @@ A.laBulk = d => { const ids = Array.from(UI.v.laSel || []); if(d.s === 'Do not c
 A.laBulkEnrich = () => { const ids = Array.from(UI.v.laSel || []); ids.forEach(id => { const l = lead(id); if(l){ l.enrichRequested = true; } }); UI.v.laSel = new Set(); log(`Approved enrichment for ${ids.length} prospect(s)`, null, 'leads', 'note'); commit('Enrichment approved. It runs on the next engine pass, within your budget.'); };
 A.laBulkDel = () => { const ids = Array.from(UI.v.laSel || []); confirmBox({title: `Delete ${ids.length} prospect(s)?`, text: 'Deleted prospects can be found again by a later campaign. To stop a business coming back, use “Unsuitable” or “Do not contact” instead.', ok: 'Delete', danger: true, onOk: () => { DB.acqLeads = DB.acqLeads.filter(l => !ids.includes(l.id)); UI.v.laSel = new Set(); audit('Deleted prospects', ids.join(', ')); commit('Deleted'); }}); };
 function setReview(l, s){ l.review = {status: s, by: DB.me, at: nowStamp()}; l.updatedAt = new Date().toISOString(); }
+
+/* ---------- personalised email written by the daily autopilot (lead-hunter/autopilot.mjs) ---------- */
+function draftCard(l){
+  const d = l.draft; if(!d || !d.body) return '';
+  const r = reviewOf(l);
+  const state = d.sentAt ? badge('Sent ' + fmtD(String(d.sentAt).slice(0, 10)), 'green')
+    : d.rejected ? badge('Not sending', 'gray')
+    : r === 'Approved for contact' ? badge('Approved: goes out on the next morning run', 'cyan')
+    : badge('Waiting for your approval', 'amber');
+  const acts = d.sentAt || d.rejected ? '' : r === 'Approved for contact'
+    ? `<button class="btn sm" data-a="laDraftHold" data-id="${l.id}">${ic('pause', 13)}Hold, don't send</button>`
+    : `<button class="btn sm pri" data-a="laDraftOk" data-id="${l.id}">${ic('check', 13)}Approve and send</button><button class="btn sm" data-a="laDraftEdit" data-id="${l.id}">${ic('pencil', 13)}Edit</button><button class="btn sm ghost" data-a="laDraftNo" data-id="${l.id}">Don't send</button>`;
+  return card(`${ic('mail', 15)} Personalised email`, `<div class="row wrap" style="gap:8px;margin-bottom:10px">${state}<span class="muted xs">To ${esc(d.to || '')}${d.writtenAt ? ' · written ' + esc(fmtD(String(d.writtenAt).slice(0, 10))) : ''}</span></div>
+    <div class="strong" style="margin-bottom:6px">${esc(d.subject || '')}</div>
+    <div style="white-space:pre-wrap;line-height:1.55;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface-2, transparent)">${esc(d.body)}</div>
+    ${d.why ? `<p class="muted xs mt-8"><b>Why this angle:</b> ${esc(d.why)}</p>` : ''}
+    ${acts ? `<div class="row wrap" style="gap:6px;margin-top:12px">${acts}</div>` : ''}`);
+}
+A.laDraftOk = d => { const l = lead(d.id); if(!l || !l.draft) return; delete l.draft.rejected; setReview(l, 'Approved for contact'); log(`Approved personalised email to ${esc(l.company.name)}`, null, 'leads-' + l.id, 'note'); commit('Approved. It goes out on the next morning run.'); };
+A.laDraftHold = d => { const l = lead(d.id); if(!l) return; setReview(l, 'Reviewed'); commit('On hold. It will not be sent.'); };
+A.laDraftNo = d => { const l = lead(d.id); if(!l || !l.draft) return; l.draft.rejected = true; setReview(l, 'Reviewed'); commit('This email will not be sent.'); };
+A.laDraftEdit = d => { const l = lead(d.id); if(!l || !l.draft) return;
+  modal({title: 'Edit email to ' + l.company.name, size: 'lg', body: `${field('Subject', `<input class="inp" id="dr-s" value="${esc(l.draft.subject || '')}">`)}<div class="field mt-12"><label>Message</label><textarea class="inp" id="dr-b" rows="14" style="font:inherit;line-height:1.5">${esc(l.draft.body || '')}</textarea></div>`,
+    foot: `<button class="btn ghost" data-a="closeTop">Cancel</button><button class="btn" data-a="laDraftSave" data-id="${l.id}">Save</button><button class="btn pri" data-a="laDraftSave" data-id="${l.id}" data-ok="1">Save and approve</button>`}); };
+A.laDraftSave = d => { const l = lead(d.id); if(!l || !l.draft) return; const s = document.getElementById('dr-s').value.trim(), b = document.getElementById('dr-b').value.trim(); if(!s || !b) return toast('Subject and message are needed', 'err');
+  Object.assign(l.draft, {subject: s, body: b, editedAt: new Date().toISOString(), editedBy: DB.me}); delete l.draft.rejected; if(d.ok) setReview(l, 'Approved for contact'); closeTop(); commit(d.ok ? 'Saved and approved' : 'Saved'); };
 
 /* ---------- detail actions ---------- */
 A.laCopy = d => { (navigator.clipboard ? navigator.clipboard.writeText(d.v) : Promise.reject()).then(() => toast('Copied'), () => toast(d.v)); };
