@@ -155,8 +155,14 @@ function partnerBoard(P){
 }
 
 /* =================================================================== EMAIL OUTREACH */
-const OTABS = [['approve', 'To approve'], ['queued', 'Approved · sending next run'], ['sent', 'Sent'], ['held', 'Not sending']];
+const OTABS = [['approve', 'To approve'], ['queued', 'Approved · sending next run'], ['followups', 'Follow-ups'], ['sent', 'Sent'], ['held', 'Not sending']];
+/* a lead is still "cold" (follow-ups may go) while nothing has happened since our email */
+const stillCold = l => reviewOf(l) === 'Contacted' && l.draft && l.draft.sentAt && !(l.conversations || []).length && !(l.meetings || []).length && !(l.transfer && l.transfer.clientId);
+const fuItems = state => leads().filter(l => (l.followups || []).length).flatMap(l => l.followups.map(f => ({l, f})))
+  .filter(({l, f}) => state === 'sent' ? f.sentAt : state === 'approved' ? f.approved && !f.sentAt && !f.rejected && stillCold(l) : !f.approved && !f.sentAt && !f.rejected && stillCold(l))
+  .sort((a, b) => state === 'sent' ? String(b.f.sentAt).localeCompare(String(a.f.sentAt)) : String(a.f.due).localeCompare(String(b.f.due)));
 function outreachRows(tab){
+  if(tab === 'followups') return fuItems('approve');
   const L = leads().filter(l => l.draft && l.draft.body);
   if(tab === 'approve') return L.filter(l => !l.draft.sentAt && !l.draft.rejected && ['New', 'Reviewed'].includes(reviewOf(l)));
   if(tab === 'queued') return L.filter(l => !l.draft.sentAt && !l.draft.rejected && reviewOf(l) === 'Approved for contact');
@@ -167,6 +173,7 @@ Views.outreach = () => {
   loadLog();
   const tab = uv('orTab', 'approve'); const q = String(uv('orQ', '')).toLowerCase(); const mf = uv('orM', ''); const af = uv('orA', '');
   const counts = Object.fromEntries(OTABS.map(([k]) => [k, outreachRows(k).length]));
+  if(tab === 'followups') return followupsView(counts);
   let rows = outreachRows(tab).filter(l => (!mf || country(l).includes(mf)) && (!af || angle(l) === af)
     && (!q || [l.company.name, l.draft.subject, l.draft.to, l.company.city].join(' ').toLowerCase().includes(q)));
   if(tab !== 'sent') rows = rows.sort((a, b) => (b.score || {}).total - (a.score || {}).total);
@@ -242,6 +249,48 @@ A.orOpen = d => { const l = (DB.acqLeads || []).find(x => x.id === d.id); if(!l 
 };
 A.orOne = d => { UI.v.orSel = new Set([d.id]); closeTop(); A.orBulk({s: d.s}); };
 
+/* ---------- Follow-ups tab: day 3, 7 and 14 emails in the same thread, approved here ---------- */
+function followupsView(counts){
+  const st = uv('fuSt', 'approve'); const items = fuItems(st); const sel = UI.v.fuSel || (UI.v.fuSel = new Set());
+  const keyOf = ({l, f}) => l.id + '|' + f.step;
+  [...sel].forEach(k => { if(!items.some(x => keyOf(x) === k)) sel.delete(k); });
+  const subs = [['approve', 'To approve', fuItems('approve').length], ['approved', 'Approved', fuItems('approved').length], ['sent', 'Sent', fuItems('sent').length]];
+  const rows = items.slice(0, 100).map(x => { const {l, f} = x; const k = keyOf(x);
+    return `<tr>${st !== 'sent' ? `<td><input type="checkbox" data-ch="fuSel" data-k="${esc(k)}" ${sel.has(k) ? 'checked' : ''} aria-label="Select"></td>` : ''}
+      <td data-a="fuOpen" data-k="${esc(k)}" style="cursor:pointer"><b>${esc(l.company.name)}</b><div class="muted xs">${esc(country(l) === 'Dubai (UAE)' ? 'UAE' : country(l))}</div></td>
+      <td>${badge('Follow-up ' + f.step + ' of 3', f.step === 3 ? 'amber' : 'cyan')}</td>
+      <td class="num">${esc(st === 'sent' ? fmtDs(d10(f.sentAt)) : fmtDs(f.due))}</td>
+      <td class="trunc" style="max-width:240px">${esc(f.to)}</td>
+      <td data-a="fuOpen" data-k="${esc(k)}" style="cursor:pointer" class="trunc"><span class="trunc" style="max-width:220px;display:inline-block">${esc(f.subject)}</span></td></tr>`; }).join('');
+  const html = `<div class="page">${pageHead('Email outreach', 'Follow-ups go out in the same thread 3, 7 and 14 days after the first email, only while the business hasn\'t replied. Record replies on the lead and the follow-ups stop by themselves.')}
+    <div class="card"><div class="card-b" style="padding-bottom:6px">
+      ${tabsc('orTab', OTABS.map(([k, t]) => [k, t, counts[k]]), 'followups')}
+      <div class="row wrap" style="gap:8px;margin-top:12px">${subs.map(([k, t, n]) => `<button class="fchip ${st === k ? 'on' : ''}" data-a="fuSt" data-v="${k}">${t} <span class="ct">${n}</span></button>`).join('')}
+        ${st !== 'sent' && items.length ? `<button class="btn ghost sm" data-a="fuSelAll">Select all ${items.length}</button>` : ''}</div>
+      ${st !== 'sent' && sel.size ? `<div class="la-bulk"><b>${sel.size} selected</b>${st === 'approve' ? `<button class="btn sm pri" data-a="fuBulk" data-s="approve">${ic('check', 13)}Approve</button>` : ''}<button class="btn sm ghost" data-a="fuBulk" data-s="hold">Don't send</button><button class="btn sm ghost" data-a="fuClear">Clear</button></div>` : ''}
+    </div>
+    ${items.length ? `<div class="tw"><table class="tbl la-tbl"><thead><tr>${st !== 'sent' ? '<th style="width:30px"></th>' : ''}<th>Business</th><th>Step</th><th>${st === 'sent' ? 'Sent' : 'Due'}</th><th>To</th><th>Subject</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : `<div style="padding:24px">${empty('mail', {approve: 'No follow-ups waiting', approved: 'Nothing queued', sent: 'No follow-ups sent yet'}[st], st === 'approve' ? 'They are written the day before they are due: day 3, 7 and 14 after each first email.' : '')}</div>`}
+    </div><p class="muted xs mt-12">Approved follow-ups go out in each market's morning, before new first emails, within the daily sending limit.</p></div>`;
+  return {html, crumbs: [['Growth', 'growth'], ['Email outreach']], title: 'Email outreach'};
+}
+const fuFind = k => { const [id, step] = String(k).split('|'); const l = (DB.acqLeads || []).find(x => x.id === id); const f = l && (l.followups || []).find(x => String(x.step) === step); return {l, f}; };
+A.fuSt = d => { setv('fuSt', d.v); UI.v.fuSel = new Set(); rerender(); };
+A.fuSel = (v, d) => { const s = UI.v.fuSel || (UI.v.fuSel = new Set()); v ? s.add(d.k) : s.delete(d.k); rerender(); };
+A.fuSelAll = () => { const s = UI.v.fuSel || (UI.v.fuSel = new Set()); fuItems(uv('fuSt', 'approve')).forEach(({l, f}) => s.add(l.id + '|' + f.step)); rerender(); };
+A.fuClear = () => { UI.v.fuSel = new Set(); rerender(); };
+A.fuBulk = d => { const keys = [...(UI.v.fuSel || [])]; let n = 0;
+  keys.forEach(k => { const {l, f} = fuFind(k); if(!f || f.sentAt) return; if(d.s === 'approve'){ f.approved = true; f.approvedAt = new Date().toISOString(); f.approvedBy = DB.me; delete f.rejected; } else { f.rejected = true; f.approved = false; }
+    l.updatedAt = new Date().toISOString(); n++; });
+  UI.v.fuSel = new Set(); log(`${d.s === 'approve' ? 'Approved' : 'Stopped'} ${n} follow-up email${n === 1 ? '' : 's'}`, null, 'outreach', 'note');
+  commit(d.s === 'approve' ? `${n} follow-up${n === 1 ? '' : 's'} approved. They go out on their due day.` : `${n} stopped`); };
+A.fuOpen = d => { const {l, f} = fuFind(d.k); if(!f) return;
+  modal({title: `${l.company.name} · follow-up ${f.step} of 3`, size: 'lg', body: `<div class="muted xs">To</div><div style="margin-bottom:8px">${esc(f.to)}</div><div class="muted xs">Subject</div><div class="strong" style="margin-bottom:8px">${esc(f.subject)}</div>
+      <div style="white-space:pre-wrap;line-height:1.55;border:1px solid var(--line);border-radius:10px;padding:12px">${esc(f.body)}</div>
+      <p class="muted xs mt-8">Due ${esc(fmtD(f.due))}. First email sent ${esc(fmtD(d10(l.draft.sentAt)))}: "${esc(l.draft.subject)}".</p>`,
+    foot: `<a class="btn ghost" href="#leads-${l.id}" data-a="closeTop">Open lead</a>${!f.sentAt ? `<button class="btn" data-a="fuOne" data-k="${esc(d.k)}" data-s="hold">Don't send</button>${!f.approved ? `<button class="btn pri" data-a="fuOne" data-k="${esc(d.k)}" data-s="approve">Approve</button>` : ''}` : ''}`}); };
+A.fuOne = d => { UI.v.fuSel = new Set([d.k]); closeTop(); A.fuBulk({s: d.s}); };
+
 /* =================================================================== SALES TEAM */
 Views.salesteam = () => {
   const P = +uv('stP', 30); const calls = (DB.tasks || []).filter(isCall);
@@ -298,7 +347,7 @@ if(!NAV.some(g => g.g === 'Growth')){
 }
 const baseCounts = W.opsCounts;
 W.opsCounts = () => Object.assign(baseCounts ? baseCounts() : {}, {
-  outreach: outreachRows('approve').length || '',
+  outreach: (outreachRows('approve').length + fuItems('approve').length) || '',
   salesteam: (DB.tasks || []).filter(t => isCall(t) && !t.assignee && t.status !== 'Done').length || ''});
 const boss = () => { const r = (me() || {}).sysRole; return !me() || ['Owner', 'Admin', 'Team leader'].includes(r); };
 const baseAllowed = W.navAllowed;
