@@ -157,7 +157,7 @@ function partnerBoard(P){
 /* =================================================================== EMAIL OUTREACH */
 const OTABS = [['approve', 'To approve'], ['queued', 'Approved · sending next run'], ['followups', 'Follow-ups'], ['sent', 'Sent'], ['held', 'Not sending']];
 /* a lead is still "cold" (follow-ups may go) while nothing has happened since our email */
-const stillCold = l => reviewOf(l) === 'Contacted' && l.draft && l.draft.sentAt && !(l.conversations || []).length && !(l.meetings || []).length && !(l.transfer && l.transfer.clientId);
+const stillCold = l => reviewOf(l) === 'Contacted' && l.draft && l.draft.sentAt && !l.draft.bounced && !(l.conversations || []).length && !(l.meetings || []).length && !(l.transfer && l.transfer.clientId);
 const fuItems = state => leads().filter(l => (l.followups || []).length).flatMap(l => l.followups.map(f => ({l, f})))
   .filter(({l, f}) => state === 'sent' ? f.sentAt : state === 'approved' ? f.approved && !f.sentAt && !f.rejected && stillCold(l) : !f.approved && !f.sentAt && !f.rejected && stillCold(l))
   .sort((a, b) => state === 'sent' ? String(b.f.sentAt).localeCompare(String(a.f.sentAt)) : String(a.f.due).localeCompare(String(b.f.due)));
@@ -185,9 +185,10 @@ Views.outreach = () => {
     {l: 'Approved', v: counts.queued, icon: 'clock', d: 'Sent next weekday 04:30'},
     {l: 'Sent · 7 days', v: sent.filter(l => inDays(l.draft.sentAt, 7)).length, icon: 'send', d: `${sent.filter(l => inDays(l.draft.sentAt, 1)).length} today`},
     {l: 'Replies / meetings', v: `${sent.filter(repliedAt).length} / ${sent.filter(meetingAt).length}`, icon: 'message-circle', d: `${pct(sent.filter(repliedAt).length, sent.length)} reply rate`},
-    {l: 'Failed', v: failed.length, icon: 'alert-octagon', tone: failed.length ? 'down' : '', d: LOG ? 'Last 60 days' : (LOGERR ? 'Email log unavailable' : 'Loading…')}];
+    {l: 'Bounced', v: sent.filter(l => l.draft.bounced).length + failed.length, icon: 'alert-octagon', tone: sent.some(l => l.draft.bounced) || failed.length ? 'down' : '',
+      d: sent.length ? `${pct(sent.filter(l => l.draft.bounced).length, sent.length)} of sent · keep under 5%` : 'Addresses that did not exist'}];
   const markets = [...new Set(leads().filter(l => l.draft).map(l => country(l) === 'Dubai (UAE)' ? 'United Arab Emirates' : country(l)))].sort();
-  const delivery = l => { const x = logFor(l.id); if(!x) return LOG ? '<span class="muted xs">Not in log</span>' : ''; return x.status === 'sent' ? badge('Delivered to Brevo', 'green') : badge(x.status === 'rejected' ? 'Rejected by Brevo' : x.status, 'red'); };
+  const delivery = l => { if(l.draft && l.draft.bounced) return `<span data-tip="${esc(l.draft.bounceReason || '')}">${badge('Bounced', 'red')}</span>`; const x = logFor(l.id); if(!x) return LOG ? '<span class="muted xs">Not in log</span>' : ''; return x.status === 'sent' ? badge('Delivered to Brevo', 'green') : badge(x.status === 'rejected' ? 'Rejected by Brevo' : x.status, 'red'); };
   const head = tab === 'sent' ? '<th>Sent</th><th>Business</th><th>To</th><th>Subject</th><th>Delivery</th><th>Now</th>'
     : `<th style="width:30px"><input type="checkbox" data-ch="orAll" ${view.length && view.every(l => sel.has(l.id)) ? 'checked' : ''} aria-label="Select all on this page"></th><th>Business</th><th>Angle</th><th>To</th><th>Subject</th><th class="r">Score</th>`;
   const row = l => { const d = l.draft; const to = (l.contacts || []).find(x => x.email === d.to) || {};
