@@ -16,6 +16,7 @@ const TAB = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const SEP = '\u0001';
 const EXCLUDE = new Set(['me', 'v', 'aiChats']);
 const sb = W.supabase.createClient(CFG.url.replace(/\/+$/, ''), CFG.anonKey, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}});
+W.cloudRpc = (fn, args) => sb.rpc(fn, args); // used by growth.js (email log)
 W.CRM_SB = sb;
 
 let email = '', ready = false, flushing = false, again = false, isEngine = false, ownerless = false;
