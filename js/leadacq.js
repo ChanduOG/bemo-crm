@@ -100,7 +100,7 @@ Views.leads = id => {
   const tab = uv('laTab', 'leads');
   const tabs = [['leads', 'Prospects', (DB.acqLeads || []).filter(l => reviewOf(l) === 'New' && !l.belowThreshold).length], ['campaigns', 'Campaigns', (DB.laCampaigns || []).length], ['providers', 'Providers & budget'], ['suppression', 'Do-not-contact list', (DB.laSuppression || []).length], ['setup', 'Connection']];
   const body = tab === 'campaigns' ? campaignsTab() : tab === 'providers' ? providersTab() : tab === 'suppression' ? suppressionTab() : tab === 'setup' ? setupTab() : leadsTab();
-  const html = `<div class="page full">${pageHead('Lead Acquisition', 'South African businesses found and researched by the prospecting engine. Call the top of the list first, then approve good ones into your pipeline.',
+  const html = `<div class="page full">${pageHead('Lead Acquisition', 'Businesses in South Africa, the UK, the USA, Australia and Dubai, found and researched by your daily autopilot. Call the top of the list first, then approve good ones into your pipeline.',
     `<button class="btn" data-a="laPropAll" title="Send a short, tailored proposal to every prospect in the current list that may be emailed">${ic('send', 14)}Send proposals</button><button class="btn" data-a="laImport">${ic('upload', 14)}Import CSV</button><button class="btn" data-a="laAdd">${ic('plus', 14)}Add prospect</button><button class="btn pri" data-a="laGoCampaigns">${ic('radar', 14)}Find prospects</button>`)}
     ${tabsc('laTab', tabs, tab)}${body}</div>`;
   return {html, crumbs: [['Lead Acquisition']], title: 'Lead Acquisition'};
