@@ -392,9 +392,11 @@ grant execute on function public.bemo_read(text, text[]), public.bemo_patch(text
 
 -- =====================================================================
 -- 5. ONE-TIME: your free Brevo API key (brevo.com > SMTP & API > API Keys,
---    starts with xkeysib-). Remove the two dashes at the start of the
---    line below, paste your key between the quotes, select ONLY that line
---    and click Run. To change it later: delete it in Supabase > Vault first.
+--    starts with xkeysib-). Already done? Leave this line as it is.
+--    First time: remove the two dashes at the start of the line below,
+--    paste your key between the quotes, select ONLY that line and click Run.
+--    It does nothing if a key is already saved, so re-running is safe.
+--    To change the key later: delete it in Supabase > Vault first.
 --
--- select vault.create_secret('PASTE_YOUR_BREVO_KEY_HERE', 'brevo_api_key');
+-- select vault.create_secret('PASTE_YOUR_BREVO_KEY_HERE', 'brevo_api_key') where not exists (select 1 from vault.secrets where name = 'brevo_api_key');
 -- =====================================================================
