@@ -155,7 +155,8 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Too many requests. Please try again in a minute or email us.');
   end if;
   select * into cfg from public.bemo_config where id = 1;
-  k := 'E-' || nextval('public.bemo_enq_seq');
+  -- "EW-" (website) keeps these apart from enquiries the CRM numbers itself ("E-"), so the two can never clash
+  k := 'EW-' || nextval('public.bemo_enq_seq');
   cls := case when is_partner then 'Partnership'
               when ints ~* 'ads|advert|marketing|seo|social' then 'Marketing'
               when ints ~* 'website|web' or msg ~* 'website|seo|landing' then 'Website'
@@ -232,7 +233,8 @@ begin
       raise exception 'collection % not allowed', c;
     end if;
     r := r || jsonb_build_object(c, (select coalesce(jsonb_agg(
-            case when c = 'users' then jsonb_build_object('id', data->'id', 'name', data->'name', 'email', data->'email', 'role', data->'role') else data end
+            case when c = 'users' then jsonb_build_object('id', data->'id', 'name', data->'name', 'email', data->'email', 'role', data->'role',
+                                                          'sysRole', data->'sysRole', 'status', data->'status', 'commissionPct', data->'commissionPct') else data end
             order by ord), '[]') from (select data, ord from public.records where collection = c order by ord limit 5000) x));
   end loop;
   return r;
@@ -255,6 +257,48 @@ begin
    where collection = p_collection and key = p_id;
   get diagnostics n = row_count;
   return jsonb_build_object('updated', n);
+end $$;
+
+-- Put a phone call up for grabs in the Sales pool (commission partners claim it in Tasks),
+-- link it to the lead, and tell every active Sales partner. One task per lead and reason.
+create sequence if not exists public.bemo_task_seq start 1;
+create or replace function public.bemo_call_task(p_key text, p_lead_id text, p_task jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare k text; lead jsonb; reason text := coalesce(p_task->>'reason', 'call');
+begin
+  perform public.la_check(p_key);
+  select data into lead from public.records where collection = 'acqLeads' and key = p_lead_id;
+  if lead is null then return jsonb_build_object('status', 'no_lead'); end if;
+  if lead->'callBatch'->>(reason) is not null then return jsonb_build_object('status', 'exists', 'id', lead->'callBatch'->>(reason)); end if;
+  if coalesce(lead->'review'->>'status', 'New') in ('Unsuitable', 'Do not contact', 'Transferred', 'Meeting booked') then return jsonb_build_object('status', 'skipped'); end if;
+  k := 'TC-' || nextval('public.bemo_task_seq');   -- "TC-" never clashes with tasks the CRM numbers itself ("T-")
+  insert into public.records (collection, key, ord, data, client_id)
+  values ('tasks', k, extract(epoch from now()), jsonb_build_object(
+    'id', k, 'title', left(coalesce(p_task->>'title', 'Call ' || (lead->'company'->>'name')), 200), 'projectId', '', 'workstream', 'Sales calls',
+    'assignee', null, 'pool', 'Sales', 'created', to_char(now() at time zone 'Africa/Johannesburg', 'YYYY-MM-DD"T"HH24:MI'), 'assignedBy', null, 'reviewer', null,
+    'priority', coalesce(p_task->>'priority', 'Medium'), 'status', 'To do',
+    'start', to_char(now() at time zone 'Africa/Johannesburg', 'YYYY-MM-DD'), 'due', coalesce(p_task->>'due', to_char(now() at time zone 'Africa/Johannesburg' + interval '1 day', 'YYYY-MM-DD')),
+    'est', 0.25, 'description', left(coalesce(p_task->>'description', ''), 4000), 'leadId', p_lead_id, 'source', 'bemo-autopilot'), 'bemo-autopilot');
+  update public.records set data = data || jsonb_build_object('callBatch', coalesce(data->'callBatch', '{}'::jsonb) || jsonb_build_object(reason, k), 'updatedAt', now()),
+    updated_at = now(), client_id = 'bemo-autopilot'
+   where collection = 'acqLeads' and key = p_lead_id;
+  return jsonb_build_object('status', 'created', 'id', k);
+end $$;
+
+-- Tell every active Sales partner (CRM bell) that new calls are waiting
+create or replace function public.bemo_notify_partners(p_key text, p_text text)
+returns int language plpgsql security definer set search_path = public as $$
+declare u record; n int := 0;
+begin
+  perform public.la_check(p_key);
+  for u in select data->>'id' id from public.records where collection = 'users' and data->>'sysRole' = 'Sales' and coalesce(data->>'status', '') <> 'On leave' loop
+    insert into public.records (collection, key, ord, data, client_id)
+    values ('notifications', 'N-C' || to_char(clock_timestamp(), 'YYMMDDHH24MISS') || n, -extract(epoch from now()), jsonb_build_object('id', 'N-C' || to_char(clock_timestamp(), 'YYMMDDHH24MISS') || n,
+            'type', 'pool', 'text', left(p_text, 400), 'at', to_char(now() at time zone 'Africa/Johannesburg', 'YYYY-MM-DD"T"HH24:MI'), 'read', false, 'link', 'tasks', 'for', u.id), 'bemo-autopilot')
+    on conflict do nothing;
+    n := n + 1;
+  end loop;
+  return n;
 end $$;
 
 -- Send an email (daily brief, approved outreach, follow-up)
@@ -339,9 +383,12 @@ revoke all on function public.bemo_patch(text, text, text, jsonb) from public;
 revoke all on function public.bemo_send(text, text, text, text, text, text, text, text) from public;
 revoke all on function public.bemo_outbox_report(text, int) from public;
 revoke all on function public.bemo_retry(text) from public;
+revoke all on function public.bemo_call_task(text, text, jsonb) from public;
+revoke all on function public.bemo_notify_partners(text, text) from public;
 grant execute on function public.bemo_web_intake(jsonb), public.bemo_optout(text) to anon, authenticated;
 grant execute on function public.bemo_read(text, text[]), public.bemo_patch(text, text, text, jsonb),
-  public.bemo_send(text, text, text, text, text, text, text, text), public.bemo_outbox_report(text, int), public.bemo_retry(text) to anon, authenticated;
+  public.bemo_send(text, text, text, text, text, text, text, text), public.bemo_outbox_report(text, int), public.bemo_retry(text),
+  public.bemo_call_task(text, text, jsonb), public.bemo_notify_partners(text, text) to anon, authenticated;
 
 -- =====================================================================
 -- 5. ONE-TIME: your free Brevo API key (brevo.com > SMTP & API > API Keys,
