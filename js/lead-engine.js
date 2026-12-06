@@ -208,9 +208,10 @@ E.auditWebsite = function(r){
   const f = {
     status: 'Website found', url: r.finalUrl || r.url, httpStatus: r.status, checkedAt: now, loadMs: r.ms || null,
     https: /^https:/i.test(r.finalUrl || r.url),
-    mobile: has(/<meta[^>]+name=["']viewport["'][^>]*width=device-width/),
+    // the viewport tag's attributes can come in either order: <meta name="viewport" content="..."> or <meta content="..." name="viewport">
+    mobile: (low.match(/<meta\b[^>]*>/g) || []).some(t => /name\s*=\s*["']?viewport/.test(t) && /width\s*=\s*device-width/.test(t)),
     contactForm: has(/<form[\s\S]{0,4000}?(type=["']email["']|name=["'][^"']*(email|message|enquir)[^"']*["']|<textarea)/),
-    booking: has(/calendly\.com|setmore|acuityscheduling|simplybook|bookings\.|book (an |a )?(appointment|consultation|meeting)|book online|schedule (a |an )?(call|appointment|consultation)|fresha\.com|booksy/),
+    booking: has(/calendly\.com|setmore|acuityscheduling|simplybook|bookings\.|book (an |a |your )?(free )?(appointment|consultation|meeting|call|assessment)|make a booking|book now|book online|schedule (a |an )?(call|appointment|consultation)|fresha\.com|booksy/),
     intake: has(/client intake|new client form|onboarding form|get a quote|request a quote|apply now|application form|submit (your )?(documents|enquiry)/),
     portal: has(/client portal|customer portal|client login|member login|my account|sign in to your account|portal login/),
     quote: has(/get a quote|request a quote|online quote|instant quote|quote calculator/),
@@ -220,6 +221,9 @@ E.auditWebsite = function(r){
     copyrightYear: cy,
     outdated: false, automationSignals: []
   };
+  // site builders load their forms with JavaScript after the page arrives, so "no form found" can't be trusted there
+  f.builder = (low.match(/(squarespace|wix\.com|wixstatic|webflow|framer\.com|duda|godaddy website builder|weebly|jimdo|shopify)/) || [])[1] || null;
+  if(f.builder && !f.contactForm) f.contactForm = null;
   if(f.chat) f.automationSignals.push('Live chat or WhatsApp link');
   if(f.booking) f.automationSignals.push('Online booking');
   if(f.portal) f.automationSignals.push('Client portal / login');
@@ -355,7 +359,7 @@ E.matchServices = function(lead){
   if(w.status === 'NO WEBSITE FOUND') add('Website development', 'No website was found, so clients searching online may not find them.');
   if(w.status === 'Website unreachable') add('Website development', 'Their listed website did not load when checked.');
   if(w.status === 'Website found' && (w.outdated || !w.mobile)) add('Website development', 'The current site ' + (w.outdated ? 'looks outdated' : 'does not appear mobile-friendly') + '.');
-  if(w.status === 'Website found' && !w.contactForm || w.status !== 'Website found') add('Customer enquiry automation', 'No online enquiry capture was identified, so enquiries likely arrive by phone or email and are handled manually.');
+  if(w.status === 'Website found' && w.contactForm === false || w.status !== 'Website found') add('Customer enquiry automation', 'No online enquiry capture was identified, so enquiries likely arrive by phone or email and are handled manually.');
   const bookingFit = ['law','accounting','financial','insurance','healthcare','property','consulting','recruitment'].includes(i);
   if(bookingFit && !w.booking) add('Workflow automation', 'Consultations and appointments could be booked and confirmed automatically; no online booking was identified.');
   if(['law','accounting','insurance','financial','healthcare'].includes(i) && !w.portal) add('Customer portals', 'Client document collection and status updates usually run over email in this sector; no client portal was identified.');
@@ -551,7 +555,7 @@ E.noticeLine = function(lead, svcName){
   if(w.status === 'Website unreachable') opts.push(['Website development', `${poss(n)} website didn't load when we checked`]);
   if(on && w.outdated) opts.push(['Website development', `${poss(n)} website looks a little dated`]);
   if(on && !w.mobile) opts.push(['Website development', `${poss(n)} website isn't set up properly for phones`]);
-  if(on && !w.contactForm) opts.push(['Customer enquiry automation', `${poss(n)} website has no online enquiry form`]);
+  if(on && w.contactForm === false) opts.push(['Customer enquiry automation', `${poss(n)} website has no online enquiry form`]);
   if(on && !w.booking) opts.push(['Workflow automation', `there's no way to book a consultation with ${n} online`]);
   if(on && !w.portal) opts.push(['Customer portals', `${n} has no online client portal`]);
   if(on && !w.chat) opts.push(['AI-powered assistants', `there's no chat or WhatsApp assistant on ${poss(n)} website`]);
