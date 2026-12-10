@@ -172,7 +172,7 @@ const TONE = {
 };
 const CAT_COLOR = {'Website':'var(--c2)','Automation':'var(--c1)','AI system':'var(--c6)','Custom application':'var(--c4)','System integration':'var(--c3)','Hybrid':'var(--c5)'};
 const CAT_ICON = {'Website':'globe','Automation':'workflow','AI system':'sparkles','Custom application':'app-window','System integration':'git-merge','Hybrid':'layers'};
-const AV_COL = ['#0A7F8B','#3159BF','#2A7A55','#9C5068','#9A6610','#55626E','#3D6E8F','#7B6236','#2F6F73','#6A5A9A'];
+const AV_COL = ['#0057CF','#2B303A','#1F3A6E','#566175','#013A9E','#3B4658','#2A63B5','#4A4F58','#46597D','#0F4C8A'];
 
 /* ============ Components ============ */
 const badge = (t, tone, cls='') => `<span class="b ${tone||TONE[t]||'gray'} ${cls}">${esc(t)}</span>`;
