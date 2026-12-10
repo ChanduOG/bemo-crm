@@ -39,12 +39,15 @@ function status(txt, kind){
 
 /* ---------- full-screen gate (sign in, loading, errors) ---------- */
 function gate(inner){
+  W.Boot && W.Boot.hide();
   let g = document.getElementById('cloud-gate');
   if(!g){ g = document.createElement('div'); g.id = 'cloud-gate'; g.style.cssText = 'position:fixed;inset:0;z-index:10000;background:var(--bg);display:grid;place-items:center;padding:24px 16px;overflow:auto'; document.body.append(g); }
   g.innerHTML = `<div style="width:min(400px,100%)" class="col gap-16"><div class="row" style="gap:12px"><span class="logo" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${W.LOGO ? W.LOGO(24) : ''}</span><div><div class="strong" style="font-size:18px">Operations OS</div><div class="muted small">${esc((CFG.companyName || 'Team workspace'))}</div></div></div><div class="card"><div class="card-b col gap-12" style="padding:22px">${inner}</div></div></div>`;
   return g;
 }
-function ungate(){ const g = document.getElementById('cloud-gate'); if(g) g.remove(); }
+function dropGate(){ const g = document.getElementById('cloud-gate'); if(g) g.remove(); }
+function ungate(){ dropGate(); W.Boot && W.Boot.hide(); }
+function loading(text, share){ W.Boot.show(text, share); dropGate(); }
 const errLine = id => `<div id="${id}" class="small" style="color:var(--red);min-height:16px"></div>`;
 
 function showLogin(msg){
@@ -152,6 +155,7 @@ async function fetchAll(){
   for(;;){
     const {data, error} = await sb.from('records').select('collection,key,ord,data').order('collection').order('key').range(from, from + 999);
     if(error) throw error; all.push(...data); if(data.length < 1000) break; from += 1000;
+    W.Boot && W.Boot.step(all.length.toLocaleString('en-ZA') + ' records loaded', .78 - .38 * Math.pow(.7, from / 1000));
   }
   return all;
 }
@@ -329,10 +333,11 @@ async function enter(session){
   if(entered){ ungate(); flush(); return; }
   entered = true;
   email = (session.user.email || '').trim().toLowerCase();
-  gate(`<div class="row gap-8"><span class="muted">Loading your workspace…</span></div>`);
+  loading('Loading your workspace', .4);
   try {
     sb.rpc('keepalive', {p_source: 'crm'}).then(() => {}, () => {});
     const rows = await fetchAll();
+    loading('Opening your workspace', .8);
     ownerless = !rows.some(r => r.collection === 'users');
     if(rows.length === 0 && localStorage.getItem('ikusasa-os-live')){
       // this browser already has CRM data from before: offer to upload it
@@ -360,7 +365,7 @@ async function enter(session){
 }
 
 W.App.start = async () => {
-  gate(`<span class="muted">Connecting…</span>`);
+  loading('Connecting', .22);
   const recovering = /type=(recovery|invite)/.test(location.hash);
   sb.auth.onAuthStateChange((ev, s) => { if(ev === 'PASSWORD_RECOVERY') showSetPassword(); else if(ev === 'SIGNED_OUT' && ready) location.reload(); });
   const {data} = await sb.auth.getSession();

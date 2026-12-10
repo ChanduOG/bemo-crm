@@ -1174,9 +1174,75 @@ body{font-weight:500;letter-spacing:0}
 .bdoc .bd-foot>div:first-child{display:flex;align-items:center;gap:8px;color:#0B1220}
 .bdoc .bd-foot svg{border-radius:5px}
 @media (max-width:700px){ .bdoc .bd-parties{grid-template-columns:1fr} .bdoc .bd-meta{text-align:left} .bdoc .bd-head{flex-direction:column;align-items:flex-start} .bdoc .bd-title{text-align:left} .bdoc .bd-tot{width:auto;margin-left:36px} }
+/* ---------- Loading screen: the mark draws itself, the name fills as real steps finish, then it opens onto the CRM ---------- */
+@property --boot-r{syntax:"<length>";inherits:true;initial-value:0px}
+@property --boot-p{syntax:"<percentage>";inherits:true;initial-value:0%}
+#boot{--boot-r:0px;--boot-p:0%;position:fixed;inset:0;z-index:10001;display:grid;place-content:center;justify-items:center;gap:26px;padding:24px;text-align:center;color:#fff;
+  background:radial-gradient(95vmax 80vmax at 50% 40%,#0A68E6 0,#0054C4 32%,#01308F 64%,#00174A 100%);transition:--boot-p .7s var(--ease)}
+#boot.gone{display:none}
+#boot .bt-mark{width:clamp(112px,17vmin,168px);height:auto;overflow:visible}
+#boot .bt-b,#boot .bt-run{fill:none;stroke-width:6.5;stroke-linecap:round;stroke-linejoin:round}
+#boot .bt-b{stroke:#fff;stroke-dasharray:100;animation:btDraw .75s cubic-bezier(.6,0,.2,1) both}
+#boot .bt-b.two{animation-delay:.22s}
+#boot .bt-run{stroke:#0A0A0A;stroke-width:2.4;stroke-dasharray:9 120;stroke-dashoffset:10;animation:btRun 1.7s cubic-bezier(.45,0,.55,1) .95s infinite}
+#boot .bt-run.two{animation-delay:1.25s}
+#boot .bt-dot{fill:#fff;transform-origin:49px 15px;animation:btDot .5s cubic-bezier(.2,1.2,.3,1) .6s both}
+#boot .bt-ring{fill:none;stroke:#fff;stroke-width:1.2;transform-origin:49px 15px;opacity:0;animation:btRing 1.7s ease-out 1.1s infinite}
+#boot .bt-name{font-family:var(--font-block);font-size:clamp(25px,5.4vmin,46px);line-height:1.1;white-space:nowrap;color:transparent;-webkit-background-clip:text;background-clip:text;
+  background-image:linear-gradient(90deg,#fff calc(var(--boot-p) - 4%),rgba(255,255,255,.3) calc(var(--boot-p) + 4%));animation:btUp .6s var(--ease) .25s both}
+#boot .bt-say{min-height:22px;margin-top:-12px;font-size:15px;font-weight:500;animation:btUp .6s var(--ease) .4s both}
+#boot .bt-again{height:40px;padding:0 20px;border:0;border-radius:11px;background:#fff;color:#0057CF;font-weight:600;cursor:pointer}
+#boot .bt-again:focus-visible{outline:3px solid #0A0A0A;outline-offset:3px}
+#boot .bt-again[hidden]{display:none}
+#boot.out{pointer-events:none;--boot-r:150vmax;transition:--boot-r .8s cubic-bezier(.7,0,.3,1);
+  -webkit-mask-image:radial-gradient(circle at 50% 42%,transparent var(--boot-r),#000 calc(var(--boot-r) + 1px));mask-image:radial-gradient(circle at 50% 42%,transparent var(--boot-r),#000 calc(var(--boot-r) + 1px))}
+#boot.out>*{transition:transform .4s cubic-bezier(.5,0,.8,.4),opacity .28s;transform:scale(1.18);opacity:0}
+@keyframes btDraw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes btRun{from{stroke-dashoffset:10}to{stroke-dashoffset:-102}}
+@keyframes btDot{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes btRing{from{transform:scale(1);opacity:.9}to{transform:scale(4.2);opacity:0}}
+@keyframes btUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){ #boot .bt-run,#boot .bt-ring{display:none} }
+@media print{ #boot{display:none} }
 </style>
 </head>
 <body>
+<div id="boot" role="status" aria-live="polite">
+  <svg class="bt-mark" viewBox="10 6 48 52" aria-hidden="true">
+    <path class="bt-b" pathLength="100" d="M20 49V15H31A8.5 8.5 0 0 1 31 32H20"/><path class="bt-b two" pathLength="100" d="M20 32H33.5A8.5 8.5 0 0 1 33.5 49H20"/>
+    <path class="bt-run" pathLength="100" d="M20 49V15H31A8.5 8.5 0 0 1 31 32H20"/><path class="bt-run two" pathLength="100" d="M20 32H33.5A8.5 8.5 0 0 1 33.5 49H20"/>
+    <circle class="bt-ring" cx="49" cy="15" r="4.25"/><circle class="bt-dot" cx="49" cy="15" r="4.25"/>
+  </svg>
+  <div class="bt-name" aria-hidden="true">BEMO-SOLUTIONS</div>
+  <div class="bt-say">Starting up</div>
+  <button class="bt-again" type="button" hidden onclick="location.reload()">Try again</button>
+</div>
+<script>
+/* Loading screen. show(text, share done 0-1), hide(). Nothing waits for the animation except one second on the first view. */
+window.Boot = (function(){
+  var el = document.getElementById('boot'), say = el.querySelector('.bt-say'), again = el.querySelector('.bt-again');
+  var born = Date.now(), open = true, t1, t2, t3;
+  function watch(){
+    clearTimeout(t1); clearTimeout(t2); again.hidden = true;
+    t1 = setTimeout(function(){ if(open) say.textContent = 'Still loading. Your internet looks slow.'; }, 9000);
+    t2 = setTimeout(function(){ if(open){ say.textContent = 'This is taking too long. Check your internet connection.'; again.hidden = false; } }, 25000);
+  }
+  function step(text, share){ if(text) say.textContent = text; el.style.setProperty('--boot-p', Math.round((share || 0) * 100) + '%'); }
+  watch(); requestAnimationFrame(function(){ step('', .12); });
+  return {
+    show: function(text, share){
+      clearTimeout(t3);
+      if(!open){ open = true; born = Date.now(); el.classList.remove('out', 'gone'); el.style.setProperty('--boot-p', '0%'); void el.offsetWidth; }
+      step(text, share); watch();
+    },
+    step: function(text, share){ if(open) step(text, share); },
+    hide: function(){
+      if(!open) return; open = false; clearTimeout(t1); clearTimeout(t2); again.hidden = true; step('', 1.05);
+      t3 = setTimeout(function(){ el.classList.add('out'); t3 = setTimeout(function(){ el.classList.remove('out'); el.classList.add('gone'); say.textContent = ''; }, 820); }, Math.max(180, 1000 - (Date.now() - born)));
+    }
+  };
+})();
+</script>
 
 <div class="app" id="app">
   <aside class="sb" id="sb" aria-label="Main navigation"></aside>
@@ -1207,7 +1273,7 @@ body{font-weight:500;letter-spacing:0}
 <script src="js/cloud-config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script src="js/cloud.js"></script>
-<script>App.start();</script>
+<script>App.start(); if(!window.CLOUD_ON) Boot.hide();</script>
 
 </body>
 </html>
