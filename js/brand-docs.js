@@ -126,6 +126,6 @@ function proposalPreview(p){
   return `<div style="background:${B.bg};padding:18px"><div style="max-width:620px;margin:0 auto;background:#fff;border-radius:16px;padding:22px 24px">${lines}${emailProposal(p)}
     <p style="margin:18px 0 0;font-family:${B.sans};font-size:14px;line-height:1.55;color:${B.soft}"><b style="color:${B.navy}">${esc(p.sender.name || '')}</b><br>${esc(p.sender.company || '')}${p.site ? ' · ' + esc(p.site) : ''}</p></div></div>`;
 }
-W.brand = {B, mark, quoteDoc, invDoc, emailQuote, emailInvoice, quoteCover, invoiceCover, between, textSignature, site, emailProposal, proposalPreview};
+W.brand = {B, mark, head, foot, frame: emailFrame, quoteDoc, invDoc, emailQuote, emailInvoice, quoteCover, invoiceCover, between, textSignature, site, emailProposal, proposalPreview};
 W.brandQuoteDoc = quoteDoc; W.brandInvoiceDoc = invDoc;
 })();

@@ -283,7 +283,7 @@ function recordOnly(c, to, subject, text, projectId, how){
 function sendModal(o){
   SEND = o; const ok = live();
   modal({title:o.title, size:'lg', body:`${ok?`<div class="callout cyan" style="margin-bottom:12px">${ic('send',15)}<span>Sends from your work email through n8n. Replies come back into <b>Communications</b>.</span></div>`:`<div class="callout amber" style="margin-bottom:12px">${ic('info',15)}<span>Direct sending isn’t connected yet (Intake Inbox → plug icon). Use <b>Open in my email app</b>: a ready-to-send email opens and this is recorded as sent with your name.</span></div>`}
-    <div class="form-grid">${field('To *',`<input class="inp" id="sm-to" type="email" value="${esc(o.to||'')}">`)}${field('Subject *',`<input class="inp" id="sm-subj" value="${esc(o.subject)}">`)}${field('Message',`<textarea class="ta" id="sm-body" style="min-height:${o.details?180:320}px;font-family:inherit">${esc(o.text)}</textarea>`,'span2')}</div>${o.details?`<div class="callout mt-12">${ic('file-check-2',15)}<span>Your message is the cover note. The full branded ${esc(o.docName||'document')} is added below it automatically, with your BEMO-SOLUTIONS signature.</span></div>`:''}`,
+    <div class="form-grid">${field('To *',`<input class="inp" id="sm-to" type="email" value="${esc(o.to||'')}">`)}${field('Subject *',`<input class="inp" id="sm-subj" value="${esc(o.subject)}">`)}${field('Message',`<textarea class="ta" id="sm-body" style="min-height:${o.details?180:320}px;font-family:inherit">${esc(o.text)}</textarea>`,'span2')}</div>${o.attach?`<div class="callout mt-12">${ic('paperclip',15)}<span><b>Send email</b> adds the whole document below your message. <b>Open in my email app</b> can’t attach files, so first use <b>Print / PDF</b>, save the PDF and attach it yourself.</span></div>`:o.details?`<div class="callout mt-12">${ic('file-check-2',15)}<span>Your message is the cover note. The full branded ${esc(o.docName||'document')} is added below it automatically, with your BEMO-SOLUTIONS signature.</span></div>`:''}`,
     foot:`${o.print?`<button class="btn" data-a="sendPrint" style="margin-right:auto">${ic('printer',14)}Print / PDF</button>`:''}<button class="btn ghost" data-a="closeTop">Cancel</button>${o.allowRecord?`<button class="btn" data-a="sendRecord" data-tip="Already sent it another way">Record as sent</button>`:''}<button class="btn" data-a="sendMailto">${ic('mail',14)}Open in my email app</button><button class="btn pri" data-a="sendNow" ${ok?'':'disabled'}>${ic('send',14)}Send email</button>`});
 }
 const readSend = () => ({to:val('sm-to'), subject:val('sm-subj'), text:val('sm-body')});
@@ -295,7 +295,7 @@ A.sendNow = async (d, el) => {
 };
 A.sendMailto = () => {
   const m = readSend(); if(!isEmail(m.to)) return toast('Enter a valid email address','err');
-  const full = (SEND.details ? m.text.replace(/\n*Kind regards\s*$/, '') + '\n\n' + SEND.details + '\n\nKind regards' : m.text) + (window.brand ? '\n' + window.brand.textSignature() : '');
+  const full = (SEND.details && !SEND.attach ? m.text.replace(/\n*Kind regards\s*$/, '') + '\n\n' + SEND.details + '\n\nKind regards' : m.text) + (window.brand ? '\n' + window.brand.textSignature() : '');
   const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(m.to)}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(full)}`; document.body.append(a); a.click(); a.remove();
   recordOnly(get.client(SEND.clientId), m.to, m.subject, full, SEND.projectId, 'Opened in email app by '+me().name);
   closeTop(); SEND.done('sent from email app', m.to);
@@ -311,6 +311,7 @@ function printHtml(inner, title){
   doc.close();
   setTimeout(()=>{ try { f.contentWindow.focus(); f.contentWindow.print(); } catch(e){ toast('The browser blocked printing','err'); } setTimeout(()=>f.remove(), 60000); }, 450);
 }
+window.sendModal = sendModal; window.printHtml = printHtml; // used by client-docs.js
 A.printQuote = d => { const q = get.quote(d.id); if(q) printHtml(window.quoteDoc(q), q.id); };
 A.printInvoice = d => { const i = get.invoice(d.id); if(i) printHtml(window.invDoc(i), i.id); };
 A.pdfQuote = A.printQuote;
@@ -388,13 +389,13 @@ function removeProjects(ids){
   DB.projects = DB.projects.filter(p=>!ids.has(p.id));
   DB.quotes.forEach(q=>{ if(ids.has(q.projectId)) q.projectId=null; }); DB.invoices.forEach(i=>{ if(ids.has(i.projectId)) i.projectId=null; });
   (DB.documents||[]).forEach(x=>{ if(ids.has(x.projectId)) x.projectId=null; }); DB.conversations.forEach(x=>{ if(ids.has(x.projectId)) x.projectId=null; });
-  (DB.expenses||[]).forEach(x=>{ if(ids.has(x.projectId)) x.projectId=null; });
+  ['expenses','cdsDocs','cdsAccess','cdsChanges'].forEach(k=>(DB[k]||[]).forEach(x=>{ if(ids.has(x.projectId)) x.projectId=null; }));
 }
 function removeClient(id){
   removeProjects(DB.projects.filter(p=>p.clientId===id).map(p=>p.id));
   removeTasks(t=>t.clientId===id);
   dropFiles((DB.documents||[]).filter(x=>x.clientId===id));
-  ['quotes','invoices','enquiries','conversations','notes','discoveries','assessments','retainers','reminders','documents'].forEach(k=>{ DB[k] = (DB[k]||[]).filter(x=>x.clientId!==id); });
+  ['quotes','invoices','enquiries','conversations','notes','discoveries','assessments','retainers','reminders','documents','cdsDocs','cdsAccess','cdsChanges'].forEach(k=>{ DB[k] = (DB[k]||[]).filter(x=>x.clientId!==id); });
   DB.activity = DB.activity.filter(a=>a.clientId!==id);
   DB.clients = DB.clients.filter(c=>c.id!==id);
 }

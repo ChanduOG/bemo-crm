@@ -224,7 +224,7 @@ Views.client = id => {
   const tl = clientTimeline(id);
   const outstanding = calc.outstanding(c), ltv = calc.ltv(c);
   const ret = DB.retainers.find(r=>r.clientId===id);
-  const tabs = [['overview','Overview'],['activity','Activity',tl.length],['conversations','Conversations',conv.length],['discovery','Discovery',disc.length],['assessments','Assessments'],['quotes','Quotes',quotes.length],['invoices','Invoices & payments',invs.length],['projects','Projects',projs.length],['notes','Notes',notes.length]];
+  const tabs = [['overview','Overview'],['activity','Activity',tl.length],['conversations','Conversations',conv.length],['discovery','Discovery',disc.length],['assessments','Assessments'],['quotes','Quotes',quotes.length],['invoices','Invoices & payments',invs.length],['projects','Projects',projs.length],...(window.cdsPanel&&navAllowed('cds')?[['cds','Documents',cdsCount(id)]]:[]),['notes','Notes',notes.length]];
   let body='';
   if(tab==='overview'){
     const openQ = quotes.filter(q=>['Draft','Internal review','Sent','Viewed'].includes(q.status));
@@ -277,6 +277,7 @@ Views.client = id => {
   if(tab==='projects'){
     body = projs.length?`<div class="grid g2">${projs.map(projCard).join('')}</div>`:card(null, empty('folder-kanban','No projects','',`<button class="btn sm" data-a="newProject" data-client="${c.id}">${ic('plus',13)}New project</button>`));
   }
+  if(tab==='cds' && window.cdsPanel) body = cdsPanel(id);
   if(tab==='documents'){
     body = `<div class="toolbar"><span class="spacer"></span><button class="btn sm" data-a="uploadDoc" data-client="${c.id}">${ic('upload',13)}Upload</button></div>` + card(null, docTable(docs, 'cdocs'), {flush:true});
   }

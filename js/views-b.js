@@ -311,8 +311,9 @@ Views.project = id => {
     {l:'Target date', v:fmtDs(p.target), d:p.status==='Completed'?'Delivered':left<0?`${-left} days late`:`${left} days left`, tone:left<0&&p.status!=='Completed'?'down':left<14?'warn':''},
     {l:'Payment status', v:`<span style="font-size:15px">${badge(ps.t,ps.tone)}</span>`, d:`${DB.invoices.filter(i=>i.projectId===p.id).length} invoices`}
   ];
-  const tabs=[['overview','Overview'],['workstreams','Workstreams',p.workstreams.length],['tasks','Tasks',tasks.length],['timeline','Timeline'],['team','Team',uniq([p.pm,p.tech,p.owner].concat(p.team)).length],['activity','Activity']];
+  const tabs=[['overview','Overview'],['workstreams','Workstreams',p.workstreams.length],['tasks','Tasks',tasks.length],['timeline','Timeline'],['team','Team',uniq([p.pm,p.tech,p.owner].concat(p.team)).length],...(window.cdsPanel&&navAllowed('cds')?[['cds','Documents',cdsCount(p.clientId,p.id)]]:[]),['activity','Activity']];
   let body='';
+  if(tab==='cds' && window.cdsPanel) body = cdsPanel(p.clientId, p.id);
   if(tab==='overview'){
     const roles = [['Project owner',p.owner,'Accountable for commercial outcome'],['Project manager',p.pm,'Plans, coordinates and reports'],['Technical lead',p.tech,'Owns architecture and code quality']];
     const owners = uniq(tasks.filter(t=>t.status!=='Done').map(t=>t.assignee));

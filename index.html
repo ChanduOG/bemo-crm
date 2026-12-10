@@ -1174,6 +1174,78 @@ body{font-weight:500;letter-spacing:0}
 .bdoc .bd-foot>div:first-child{display:flex;align-items:center;gap:8px;color:#0B1220}
 .bdoc .bd-foot svg{border-radius:5px}
 @media (max-width:700px){ .bdoc .bd-parties{grid-template-columns:1fr} .bdoc .bd-meta{text-align:left} .bdoc .bd-head{flex-direction:column;align-items:flex-start} .bdoc .bd-title{text-align:left} .bdoc .bd-tot{width:auto;margin-left:36px} }
+/* ---------- Client Documentation ---------- */
+.cd-mods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cd-mod{display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--fg);text-decoration:none;transition:border-color .15s,box-shadow .15s}
+.cd-mod:hover{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);text-decoration:none}
+.cd-mod>.row{color:var(--fg-3)}
+.cd-num{font-family:var(--font-block);font-size:26px;line-height:1;color:var(--accent)}
+.cd-mod h3{font-size:16px;margin:8px 0 0}
+.cd-mod p{margin:0;font-size:13px;color:var(--fg-2);line-height:1.45}
+.cd-mf{margin-top:auto;padding-top:10px;font-size:12px;color:var(--fg-3)}
+.cd-hn{color:var(--accent)}
+.cd-reg{margin-top:28px}.cd-reg h2{font-size:18px;margin:0 0 12px}
+.cd-ic{display:inline-grid;place-items:center;flex:none;width:32px;height:32px;border-radius:8px;background:var(--accent-soft);color:var(--accent-2)}
+.cd-ic.lg{width:46px;height:46px;border-radius:11px}.cd-ic.lg svg{width:22px;height:22px}
+.cd-ic.late{background:var(--red-soft);color:var(--red)}
+.cd-tli{align-items:flex-start;padding-block:14px}
+.cd-tli .grow .s{white-space:normal;line-height:1.45}
+.cd-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:7px}
+.cd-tend{display:flex;align-items:center;gap:12px;flex:none}
+.cd-work{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px;align-items:start}
+.cd-work.locked{grid-template-columns:340px minmax(0,1fr)}
+.cd-work>.cd-prev{position:sticky;top:16px;max-height:calc(100vh - 100px);overflow:auto;border-radius:14px}
+.cd-work.locked>.cd-prev{position:static;max-height:none;overflow:visible}
+.cd-h{margin:-2px 0 5px}
+.cd-ta{min-height:64px;field-sizing:content;max-height:340px;resize:vertical}
+.cd-ed{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.cd-ed>.btn{align-self:flex-start}
+.cd-er{display:grid;grid-template-columns:var(--cols) 28px;gap:6px;align-items:start}
+.cd-eh{font-size:11.5px;color:var(--fg-3);font-weight:500}
+.cd-cell{min-height:34px;padding:7px 9px;line-height:1.35;resize:none}
+.cd-src{min-height:52vh;font-family:var(--mono);font-size:12.5px;line-height:1.6}
+.cd-chk{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--line-2);border-radius:8px;cursor:pointer;font-size:13px;background:var(--surface)}
+.cd-chk:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent-2);font-weight:500}
+.cd-chk input,.cd-flags input{accent-color:var(--accent);width:15px;height:15px;margin:0;flex:none}
+.cd-flags{display:flex;flex-direction:column;margin-top:12px;border-top:1px solid var(--line)}
+.cd-flags label{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px;line-height:1.35}
+.cd-flags label:last-child{border-bottom:0;padding-bottom:0}
+.cd-flags input{margin-top:2px}.cd-flags small{display:block;color:var(--fg-3);font-size:12px;margin-top:2px}
+.cd-panel{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+.cd-sn{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:8px;border-radius:50%;background:var(--surface-3);font-size:11px;font-weight:600}
+.cd-dot{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-2)}
+.cd-dot.on{border-color:var(--accent);box-shadow:inset 0 0 0 4px var(--surface),inset 0 0 0 10px var(--accent)}
+.cd-dot.ok{background:var(--green);border-color:var(--green);color:#fff}
+.cd-ck .grow .s{white-space:normal}
+.cd-split{grid-template-columns:236px minmax(0,1fr)}
+.cd-subnav{padding:8px}
+.cdoc .bd-title{max-width:56%}.cdoc .bd-kind{font-size:22px}
+.cd-body{padding:8px 36px 4px;font-size:13px;line-height:1.6}
+.cd-body h3{font-family:"Fraunces",Georgia,serif;font-size:17px;color:#0B1220;margin:22px 0 6px;break-after:avoid}
+.cd-body h3:first-child{margin-top:12px}
+.cd-body p{margin:0 0 8px;break-inside:avoid;overflow-wrap:anywhere}
+.cd-body .cd-sub{margin:14px 0 4px;color:#0B1220;break-after:avoid}
+.cd-body ul{margin:0 0 10px;padding-left:20px;list-style:disc}.cd-body li{margin:3px 0;break-inside:avoid}
+.cd-body .cd-n{display:grid;grid-template-columns:38px minmax(0,1fr)}.cd-body .cd-n>span:first-child{color:#0A7F8E;font-weight:700}
+.cd-body .cd-note{background:#E2F7F9;border-radius:8px;padding:10px 14px;color:#0B1220;font-weight:600}
+.cd-gap{background:#FFF1C2;color:#6B4A00;border-radius:4px;padding:1px 6px;font-weight:600}
+.doc .cd-t{margin:6px 0 14px;font-size:12.5px;table-layout:fixed}
+.doc .cd-t th{color:#4C556E;border-bottom:2px solid #0B1220}
+.doc .cd-t td{border-bottom:1px solid #E6E9F2;overflow-wrap:anywhere}.cd-t tr{break-inside:avoid}
+.cd-form{margin:4px 0 12px}
+.cd-q{display:grid;grid-template-columns:42% minmax(0,1fr);gap:14px;padding:8px 0;border-bottom:1px solid #E6E9F2;break-inside:avoid}
+.cd-q .cd-l{color:#4C556E}.cd-q small{display:block;color:#5E6782;font-size:11px}
+.cd-q .cd-a{font-weight:600;color:#0B1220;overflow-wrap:anywhere}
+.cd-empty{min-height:22px;background:#F6F8FC;border-radius:5px}.cd-tall{min-height:64px}
+.cd-signs{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:28px 0 10px;break-inside:avoid}.cd-signs.one{grid-template-columns:minmax(0,60%)}
+.cd-line{display:grid;grid-template-columns:76px 1fr;align-items:end;min-height:30px;border-bottom:1px solid #9AA3B8}.cd-line span{color:#5E6782;font-size:11.5px;padding-bottom:3px}.cd-line i{font-style:normal;font-weight:600;padding-bottom:3px}.cd-sigline{min-height:52px}
+.cd-rec{margin:18px 0 4px;padding:12px 14px;border:1px solid #0A7F8E;border-radius:8px;font-size:12px;break-inside:avoid}
+.cd-break{break-after:page}
+@media (max-width:1200px){ .cd-work{grid-template-columns:minmax(0,1fr)} .cd-work>.cd-prev{position:static;max-height:none} .cd-work.locked{grid-template-columns:minmax(0,1fr)} .cd-work.locked>.cd-prev{order:-1} .cd-panel{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:1000px){ .cd-mods{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:700px){ .cd-mods{grid-template-columns:minmax(0,1fr)} .cd-mod{padding:14px 16px} .cd-tli{flex-wrap:wrap} .cd-tend{width:100%;justify-content:space-between;padding-left:42px} .cd-body{padding-inline:18px} .cd-q{grid-template-columns:1fr;gap:4px} .cd-signs,.cd-signs.one{grid-template-columns:1fr} .cdoc .bd-title{max-width:none} .cd-ck{flex-wrap:wrap} .cd-ck .grow{flex-basis:calc(100% - 40px)} .cd-ck>.btn:first-of-type{margin-left:30px} .cd-ck>.b{margin-left:30px} }
+.crumbs{min-width:0;overflow:hidden}.crumbs a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+@media print{ .doc.cdoc{border:0} .cdoc .bd-head{padding-block:20px} .cdoc .bd-parties{padding-top:18px} .cd-body{font-size:12px;line-height:1.5} .cd-body h3{margin-top:16px} .cd-q{padding:5px 0} .cd-tall{min-height:48px} .cd-signs{margin-top:18px} .cdoc .bd-foot{margin-top:12px;padding-block:10px;break-inside:avoid;break-before:avoid} }
 /* ---------- Loading screen: the mark draws itself, the name fills as real steps finish, then it opens onto the CRM ---------- */
 @property --boot-r{syntax:"<length>";inherits:true;initial-value:0px}
 @property --boot-p{syntax:"<percentage>";inherits:true;initial-value:0%}
@@ -1270,6 +1342,8 @@ window.Boot = (function(){
 <script src="js/commission.js"></script>
 <script src="js/growth.js"></script>
 <script src="js/brand-docs.js"></script>
+<script src="js/cds-templates.js"></script>
+<script src="js/client-docs.js"></script>
 <script src="js/cloud-config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script src="js/cloud.js"></script>

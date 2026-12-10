@@ -296,7 +296,7 @@ Views.notifications = () => {
 A.toggleRead = d => { const n=DB.notifications.find(x=>x.id===d.id); n.read=!n.read; commit(); };
 
 /* ===================== ADMINISTRATION ===================== */
-const PERMS = [['delete_data','Delete clients, tasks & other records'],['assign_tasks','Assign tasks to others'],['view_crm','View clients & CRM'],['edit_clients','Create & edit clients'],['create_quotes','Create quotes'],['send_quotes','Approve & send quotes'],['record_pay','Record payments'],['view_fin','View finance'],['auth_proj','Authorise projects'],['manage_tasks','Manage tasks'],['manage_team','Manage team'],['admin','Administration']];
+const PERMS = [['delete_data','Delete clients, tasks & other records'],['assign_tasks','Assign tasks to others'],['view_crm','View clients & CRM'],['edit_clients','Create & edit clients'],['create_quotes','Create quotes'],['send_quotes','Approve & send quotes'],['approve_docs','Approve client documents'],['record_pay','Record payments'],['view_fin','View finance'],['auth_proj','Authorise projects'],['manage_tasks','Manage tasks'],['manage_team','Manage team'],['admin','Administration']];
 const ROLES = ['Owner','Admin','Team leader','Sales','Delivery','Finance','Read-only'];
 const DEFAULT_PERMS = {Owner:PERMS.map(p=>p[0]),Admin:PERMS.map(p=>p[0]),'Team leader':['assign_tasks','view_crm','edit_clients','create_quotes','send_quotes','view_fin','auth_proj','manage_tasks','manage_team'],Sales:['view_crm','edit_clients','create_quotes','send_quotes','manage_tasks'],Delivery:['view_crm','manage_tasks'],Finance:['view_crm','record_pay','view_fin','manage_tasks'],'Read-only':['view_crm']};
 window.PERMS = PERMS; window.ROLES = ROLES; window.DEFAULT_PERMS = DEFAULT_PERMS;

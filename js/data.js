@@ -52,6 +52,7 @@ window.makeSeed = function(){
     notif:{email:true,whatsapp:false,inapp:true,digest:true,overdue:true,mentions:true,payments:true,enquiries:true},
     security:{mfa:true,sso:false,session:'12 hours',ipAllow:false,pwdRotate:false,aiApproval:true},
     workflow:{autoAssign:true,autoClassify:true,quoteApproval:true,depositRequired:true,depositPct:40,followUpHours:24,vat:15,enquiryRouting:'pool',quoteFollowDays:3,invoiceRemindBefore:3,invoiceRepeatDays:7,escalateDays:1,emailReminders:true,poolEscalateHours:4},
+    cds:{tpls:{}, keepYears:5}, // client documentation: edited master templates
     density:'comfortable',
     projectTypes:[]
   };
@@ -59,5 +60,6 @@ window.makeSeed = function(){
   return {v:window.SEED_VERSION, me:null, setupDone:false,
     users:[], clients:[], quotes:[], invoices:[], projects:[], tasks:[], enquiries:[], conversations:[], discoveries:[], assessments:[],
     workflows:[], integrations, documents:[], expenses:[], retainers:[], activity:[], notifications:[], audit:[], notes:[], reminders:[], events:[],
+    cdsDocs:[], cdsAccess:[], cdsChanges:[],
     settings, templates, aiChats:{}};
 };
