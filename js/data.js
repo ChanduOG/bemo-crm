@@ -60,6 +60,6 @@ window.makeSeed = function(){
   return {v:window.SEED_VERSION, me:null, setupDone:false,
     users:[], clients:[], quotes:[], invoices:[], projects:[], tasks:[], enquiries:[], conversations:[], discoveries:[], assessments:[],
     workflows:[], integrations, documents:[], expenses:[], retainers:[], activity:[], notifications:[], audit:[], notes:[], reminders:[], events:[],
-    cdsDocs:[], cdsAccess:[], cdsChanges:[],
+    cdsDocs:[], cdsAccess:[], cdsChanges:[], cdsOnline:[],
     settings, templates, aiChats:{}};
 };
