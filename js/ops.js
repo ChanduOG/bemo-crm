@@ -62,12 +62,27 @@ A.claimTask = d => {
   if(t.assignee) return toast(`Already claimed by ${uname(t.assignee)}`, 'err');
   if(!canClaim(t)) return toast(`Only ${t.pool} can claim this task`, 'err');
   const from = t.pool; t.assignee = DB.me; t.pool = null; t.claimedAt = nowStamp(); t.claimedFrom = from||'pool'; if(t.status==='Backlog') t.status='To do';
-  const e = t.enquiryId && get.enquiry(t.enquiryId); if(e) e.assistant = DB.me;
-  const c = t.clientId && get.client(t.clientId);
+  const e = t.enquiryId && get.enquiry(t.enquiryId); const c = t.clientId && get.client(t.clientId);
+  t.claimPrev = {enqAssistant: e ? e.assistant || null : null, assistant: c ? c.assistant || null : null, owner: c ? c.owner || null : null};   // so Unclaim can put it back
+  if(e) e.assistant = DB.me;
   if(c){ c.assistant = DB.me; if(['New enquiry','Contact pending'].includes(c.status) || !get.user(c.owner)) c.owner = DB.me; }
   window.log(`Claimed <b>${esc(t.title)}</b>`, t.clientId || (get.project(t.projectId)||{}).clientId, 'tasks-'+t.id, 'task');
   tellLeaders(DB.me, `${uname(DB.me)} claimed “${t.title}”`, 'tasks-'+t.id);
   closePop(); commit('Claimed — it’s yours now');
+};
+// Unclaim (Emeka, 12 Dec 2026): a call or task claimed by mistake goes back to its pool, and the client is handed back as it was.
+A.unclaimTask = d => {
+  const t = get.task(d.id); if(!t) return;
+  if(t.assignee !== DB.me) return toast('Only the person who claimed it can unclaim it', 'err');
+  if(t.status === 'Done') return toast('This task is already done', 'err');
+  const prev = t.claimPrev || {}; const back = t.claimedFrom && t.claimedFrom !== 'pool' ? t.claimedFrom : (t.workstream === 'Sales calls' || t.leadId ? 'Sales' : 'Anyone');
+  t.assignee = null; t.pool = back; t.claimedAt = null; t.claimedFrom = null; delete t.claimPrev;
+  const e = t.enquiryId && get.enquiry(t.enquiryId); if(e && e.assistant === DB.me) e.assistant = prev.enqAssistant || null;
+  const c = t.clientId && get.client(t.clientId);
+  if(c){ if(c.assistant === DB.me) c.assistant = prev.assistant || null; if(c.owner === DB.me && 'owner' in prev && prev.owner !== DB.me) c.owner = prev.owner; }
+  window.log(`Unclaimed <b>${esc(t.title)}</b>, back in the ${esc(back)} pool`, t.clientId || (get.project(t.projectId)||{}).clientId, 'tasks-'+t.id, 'task');
+  tellLeaders(DB.me, `${uname(DB.me)} unclaimed “${t.title}”`, 'tasks-'+t.id);
+  closePop(); commit('Unclaimed: it’s back in the ' + back + ' pool');
 };
 A.poolAssign = (v, d) => {
   if(!v) return; const t = get.task(d.id); if(!t) return;
@@ -262,7 +277,7 @@ A.dropCard = (kind, id, status) => { baseDrop(kind, id, status); if(kind==='clie
 /* Contacting a client by any route closes their "contact" tasks automatically */
 function autoCloseContactTasks(c, why){
   DB.enquiries.filter(e=>e.clientId===c.id && ['Unprocessed','New'].includes(e.status)).forEach(e=>{ e.status='Contacted'; });
-  DB.tasks.filter(t=>t.status!=='Done' && t.clientId===c.id && (t.enquiryId || /^contact\b|quot/i.test(t.title)) && (!t.assignee || t.assignee===DB.me)).forEach(t=>{ if(!t.assignee){ t.assignee=DB.me; t.pool=null; t.claimedAt=nowStamp(); } t.status='Done'; t.doneAt=nowStamp(); t.comments.push({by:DB.me, at:nowStamp(), text:'Completed automatically: '+why}); });
+  DB.tasks.filter(t=>t.status!=='Done' && t.clientId===c.id && (t.enquiryId || /^contact\b|quot/i.test(t.title)) && (!t.assignee || t.assignee===DB.me)).forEach(t=>{ if(!t.assignee){ t.assignee=DB.me; t.pool=null; t.claimedAt=nowStamp(); } t.status='Done'; t.doneAt=nowStamp(); (t.comments ||= []).push({by:DB.me, at:nowStamp(), text:'Completed automatically: '+why}); });
   if(['New enquiry','Contact pending'].includes(c.status)) c.status = 'Contacted';
   c.lastContact = TODAY;
 }
@@ -362,7 +377,7 @@ A.sendInvoice = d => {
       i.sentAt = TODAY; i.sentBy = DB.me; i.sentTo = to; i.sentVia = how;
       if(['Accepted'].includes(c.status)) c.status = 'Payment pending';
       window.log(`Invoice <b>${i.id}</b> (${fmtR(calc.inv(i).total,true)}) sent to ${esc(c.name)} — ${esc(how)}`, c.id, 'invoices-'+i.id, 'invoice');
-      DB.tasks.filter(t=>t.status!=='Done' && t.clientId===c.id && /invoice/i.test(t.title)).forEach(t=>{ if(!t.assignee){ t.assignee=DB.me; t.pool=null; } t.status='Done'; t.doneAt=nowStamp(); t.comments.push({by:DB.me, at:nowStamp(), text:`Completed automatically: ${i.id} sent`}); });
+      DB.tasks.filter(t=>t.status!=='Done' && t.clientId===c.id && /invoice/i.test(t.title)).forEach(t=>{ if(!t.assignee){ t.assignee=DB.me; t.pool=null; } t.status='Done'; t.doneAt=nowStamp(); (t.comments ||= []).push({by:DB.me, at:nowStamp(), text:`Completed automatically: ${i.id} sent`}); });
       commit('Invoice sent — payment reminders are set'); tick();
     }});
 };

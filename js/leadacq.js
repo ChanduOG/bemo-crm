@@ -176,7 +176,7 @@ function queueBar(l){
   return `<div class="cq" role="navigation" aria-label="Call queue" data-dir="${dir}">
     <button class="btn sm" data-a="cqStep" data-id="${l.id}" data-dir="-1" aria-label="Previous call">${ic('chevron-left', 14)}<span class="cq-t">Previous</span></button>
     <div class="cq-m"><div class="strong">${ic('phone-call', 14)} Call ${i + 1} of ${q.length}</div><div class="muted xs">${mine ? 'Claimed by you' : 'In the pool'}${best ? ' · best time ' + esc(best.trim()) : ''} · use ← → keys or swipe</div></div>
-    ${mine ? '' : `<button class="btn sm acc" data-a="claimTask" data-id="${t.id}">${ic('hand', 13)}<span class="cq-t">Claim</span></button>`}
+    ${mine ? `<button class="btn sm" data-a="unclaimTask" data-id="${t.id}" title="Claimed by mistake? Put it back in the pool">${ic('undo-2', 13)}<span class="cq-t">Unclaim</span></button>` : `<button class="btn sm acc" data-a="claimTask" data-id="${t.id}">${ic('hand', 13)}<span class="cq-t">Claim</span></button>`}
     <button class="btn sm pri" data-a="cqStep" data-id="${l.id}" data-dir="1" aria-label="Next call"><span class="cq-t">Next</span>${ic('chevron-right', 14)}</button></div>`;
 }
 const onQueueLead = () => { const m = location.hash.match(/^#leads-(.+)$/); return m && document.querySelector('.cq') ? decodeURIComponent(m[1]) : null; };
