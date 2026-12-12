@@ -34,7 +34,6 @@ window.IES = [
 
 window.makeSeed = function(){
   const integrations = [
-    {id:'n8n',name:'n8n',desc:'Workflow orchestration',icon:'workflow'},
     {id:'email',name:'Email provider',desc:'Microsoft 365 / IMAP & SMTP',icon:'mail'},
     {id:'whatsapp',name:'WhatsApp Business',desc:'Cloud API messaging',icon:'message-circle'},
     {id:'ai',name:'AI provider',desc:'Classification, summaries, drafting',icon:'sparkles'},

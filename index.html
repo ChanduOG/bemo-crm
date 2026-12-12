@@ -636,6 +636,13 @@ p{margin:0}
 .skel{background:linear-gradient(90deg,var(--surface-3),var(--surface-2),var(--surface-3));background-size:200% 100%;animation:shimmer 1.2s infinite;border-radius:5px;height:10px}
 @keyframes shimmer{to{background-position:-200% 0}}
 .callout{display:flex;gap:10px;padding:10px 12px;border-radius:9px;font-size:12.5px;line-height:1.5;border:1px solid var(--line);background:var(--surface-2);color:var(--fg-2)}
+.cq{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);position:sticky;top:0;z-index:5}
+.cq-m{flex:1;min-width:0;text-align:center}
+.page:has(> .cq[data-dir=next]){animation:cqNext .22s ease-out}.page:has(> .cq[data-dir=prev]){animation:cqPrev .22s ease-out}
+@keyframes cqNext{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}@keyframes cqPrev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.page:has(> .cq){animation:none!important}}
+.cq-m .strong{display:inline-flex;align-items:center;gap:6px}
+@media (max-width:600px){.cq{gap:6px;padding:8px}.cq .btn{padding-inline:10px}.cq-m .xs,.cq-t,.cq-m .strong svg{display:none}.cq-m .strong{white-space:nowrap}}
 .callout.amber{background:var(--amber-soft);border-color:transparent;color:var(--fg)}
 .callout.amber .ic{color:var(--amber)}
 .callout.cyan{background:var(--accent-soft);border-color:var(--accent-line);color:var(--fg)}

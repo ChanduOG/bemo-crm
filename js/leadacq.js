@@ -39,7 +39,8 @@ function ensure(){
 const cfg = () => ensure();
 const lead = id => (DB.acqLeads || []).find(l => l.id === id);
 const sender = () => { const L = cfg(), u = me() || {}; return {name: L.sender.name || u.name || '', company: L.sender.company, email: L.sender.email || u.email || '', phone: L.sender.phone || u.phone || '', address: L.sender.address, website: (DB.settings.company || {}).website || 'www.bemosolutions.co.za'}; };
-const optUrl = c => cfg().optOutUrl && c && c.optoutToken ? cfg().optOutUrl.replace(/\/?$/, '') + '?t=' + c.optoutToken : '';
+const OPT_URL = 'https://www.bemosolutions.co.za/unsubscribe.html';   // the website's own page; it calls bemo_optout in the database
+const optUrl = c => c && c.optoutToken ? (cfg().optOutUrl && !/n8n|webhook/i.test(cfg().optOutUrl) ? cfg().optOutUrl : OPT_URL).replace(/\/?$/, '') + '?t=' + c.optoutToken : '';
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, '0')).join('');
 const canUse = () => !W.can || can('admin') || ['Team leader', 'Sales'].includes((me() || {}).sysRole);
 const phonesOf = l => [].concat(l.company && l.company.phone && l.company.phone.e164 ? [Object.assign({label: 'Business'}, l.company.phone)] : [], ...((l.company || {}).otherPhones || []).map(p => Object.assign({label: 'Business'}, p)));
@@ -98,10 +99,10 @@ Views.leads = id => {
   if(!canUse()) return {html: `<div class="page">${empty('lock', 'Not part of your portal', 'Lead Acquisition is for sales, team leaders and admins.')}</div>`, crumbs: [['Lead Acquisition']], title: 'Lead Acquisition'};
   if(id && lead(id)) return detail(lead(id));
   const tab = uv('laTab', 'leads');
-  const tabs = [['leads', 'Prospects', (DB.acqLeads || []).filter(l => reviewOf(l) === 'New' && !l.belowThreshold).length], ['campaigns', 'Campaigns', (DB.laCampaigns || []).length], ['providers', 'Providers & budget'], ['suppression', 'Do-not-contact list', (DB.laSuppression || []).length], ['setup', 'Connection']];
-  const body = tab === 'campaigns' ? campaignsTab() : tab === 'providers' ? providersTab() : tab === 'suppression' ? suppressionTab() : tab === 'setup' ? setupTab() : leadsTab();
+  const tabs = [['leads', 'Prospects', (DB.acqLeads || []).filter(l => reviewOf(l) === 'New' && !l.belowThreshold).length], ['autopilot', 'Autopilot'], ['suppression', 'Do-not-contact list', (DB.laSuppression || []).length]];
+  const body = ['autopilot', 'campaigns', 'providers', 'setup'].includes(tab) ? autopilotTab() : tab === 'suppression' ? suppressionTab() : leadsTab();
   const html = `<div class="page full">${pageHead('Lead Acquisition', 'Businesses in South Africa, the UK, the USA, Australia and Dubai, found and researched by your daily autopilot. Call the top of the list first, then approve good ones into your pipeline.',
-    `<button class="btn" data-a="laPropAll" title="Send a short, tailored proposal to every prospect in the current list that may be emailed">${ic('send', 14)}Send proposals</button><button class="btn" data-a="laImport">${ic('upload', 14)}Import CSV</button><button class="btn" data-a="laAdd">${ic('plus', 14)}Add prospect</button><button class="btn pri" data-a="laGoCampaigns">${ic('radar', 14)}Find prospects</button>`)}
+    `<button class="btn" data-a="laPropAll" title="Send a short, tailored proposal to every prospect in the current list that may be emailed">${ic('send', 14)}Send proposals</button><button class="btn" data-a="laImport">${ic('upload', 14)}Import CSV</button><button class="btn" data-a="laAdd">${ic('plus', 14)}Add prospect</button><button class="btn pri" data-a="cqStart">${ic('phone-call', 14)}Start calling</button>`)}
     ${tabsc('laTab', tabs, tab)}${body}</div>`;
   return {html, crumbs: [['Lead Acquisition']], title: 'Lead Acquisition'};
 };
@@ -150,8 +151,44 @@ function leadsTab(){
         <td class="small muted">${l.createdAt ? fmtDs(String(l.createdAt).slice(0, 10)) : '—'}</td><td>${badge(reviewOf(l), REVIEW_TONE[reviewOf(l)])}</td></tr>`; }).join('')}
       </tbody></table></div>
       <div class="row between la-pager"><span class="muted small">${rows.length} prospect${rows.length === 1 ? '' : 's'} · page ${f.page + 1} of ${pages}</span><div class="row" style="gap:6px"><button class="btn sm" data-a="laPage" data-n="-1" ${f.page ? '' : 'disabled'}>Previous</button><button class="btn sm" data-a="laPage" data-n="1" ${f.page < pages - 1 ? '' : 'disabled'}>Next</button></div></div>`
-      : empty('radar', all.length ? 'No prospects match these filters' : 'No prospects yet', all.length ? 'Clear a filter to see more.' : 'Create a campaign and connect n8n (see the Connection tab), or add and import prospects yourself.', all.length ? `<button class="btn sm" data-a="laReset">Reset filters</button>` : `<button class="btn pri sm" data-a="laGoCampaigns">${ic('radar', 13)}Create a campaign</button>`)}</div>`;
+      : empty('radar', all.length ? 'No prospects match these filters' : 'No prospects yet', all.length ? 'Clear a filter to see more.' : 'The autopilot loads new prospects every morning. You can also add or import prospects yourself.', all.length ? `<button class="btn sm" data-a="laReset">Reset filters</button>` : `<button class="btn pri sm" data-a="laAdd">${ic('plus', 13)}Add a prospect</button>`)}</div>`;
 }
+
+/* ---------- call queue: flip through the leads you have to call ---------- */
+/* Order: calls you have claimed (oldest claim first), then calls in the pool you may claim (High priority first, oldest first). */
+const isCallTask = t => t.workstream === 'Sales calls' || /^(Call |Follow-up call: )/.test(t.title || '');
+const callQueue = () => {
+  const open = (DB.tasks || []).filter(t => t.leadId && t.status !== 'Done' && isCallTask(t) && lead(t.leadId));
+  const mine = open.filter(t => t.assignee === DB.me).sort((a, b) => String(a.claimedAt || a.created).localeCompare(String(b.claimedAt || b.created)));
+  const pool = open.filter(t => !t.assignee && (!W.canClaim || W.canClaim(t))).sort((a, b) => (a.priority === 'High' ? 0 : 1) - (b.priority === 'High' ? 0 : 1) || String(a.created).localeCompare(String(b.created)));
+  const seen = new Set(); return mine.concat(pool).filter(t => !seen.has(t.leadId) && seen.add(t.leadId));
+};
+W.callQueue = callQueue;
+const queueStep = (id, dir) => { const q = callQueue(); if(!q.length) return null; const i = q.findIndex(t => t.leadId === id); return q[i < 0 ? 0 : (i + dir + q.length) % q.length]; };
+A.cqStart = () => { const q = callQueue(); if(!q.length) return toast('No calls waiting for you'); W.__cqDir = 'next'; go('leads-' + q[0].leadId); };
+A.cqStep = d => { const t = queueStep(d.id, +d.dir); if(!t) return; W.__cqDir = +d.dir > 0 ? 'next' : 'prev'; go('leads-' + t.leadId); window.scrollTo({top: 0}); const m = document.querySelector('main'); if(m) m.scrollTop = 0; };
+function queueBar(l){
+  const q = callQueue(); const i = q.findIndex(t => t.leadId === l.id);
+  if(i < 0){ const fin = (DB.tasks || []).some(t => t.leadId === l.id && isCallTask(t) && t.status === 'Done' && t.assignee === DB.me);
+    return fin && q.length ? `<div class="cq" role="navigation" aria-label="Call queue"><div class="cq-m"><div class="strong">${ic('check-circle-2', 14)} Call done · ${q.length} still to call</div></div><button class="btn sm pri" data-a="cqStart">Next call${ic('chevron-right', 14)}</button></div>` : ''; }
+  const t = q[i], mine = t.assignee === DB.me, best = (String(t.description || '').match(/Best time: ([^\n(]+)/) || [])[1];
+  const dir = W.__cqDir || ''; W.__cqDir = '';
+  return `<div class="cq" role="navigation" aria-label="Call queue" data-dir="${dir}">
+    <button class="btn sm" data-a="cqStep" data-id="${l.id}" data-dir="-1" aria-label="Previous call">${ic('chevron-left', 14)}<span class="cq-t">Previous</span></button>
+    <div class="cq-m"><div class="strong">${ic('phone-call', 14)} Call ${i + 1} of ${q.length}</div><div class="muted xs">${mine ? 'Claimed by you' : 'In the pool'}${best ? ' · best time ' + esc(best.trim()) : ''} · use ← → keys or swipe</div></div>
+    ${mine ? '' : `<button class="btn sm acc" data-a="claimTask" data-id="${t.id}">${ic('hand', 13)}<span class="cq-t">Claim</span></button>`}
+    <button class="btn sm pri" data-a="cqStep" data-id="${l.id}" data-dir="1" aria-label="Next call"><span class="cq-t">Next</span>${ic('chevron-right', 14)}</button></div>`;
+}
+const onQueueLead = () => { const m = location.hash.match(/^#leads-(.+)$/); return m && document.querySelector('.cq') ? decodeURIComponent(m[1]) : null; };
+const busy = () => document.querySelector('#layer .drawer, #layer .modal') || document.activeElement && document.activeElement.matches('input, textarea, select, [contenteditable]');
+document.addEventListener('keydown', e => {
+  if(!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey || busy()) return;
+  const id = onQueueLead(); if(!id) return; e.preventDefault(); A.cqStep({id, dir: e.key === 'ArrowRight' ? 1 : -1});
+});
+let swipe = null;
+document.addEventListener('touchstart', e => { swipe = onQueueLead() && e.touches.length === 1 ? {x: e.touches[0].clientX, y: e.touches[0].clientY} : null; }, {passive: true});
+document.addEventListener('touchend', e => { if(!swipe || busy()) return; const t = e.changedTouches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y; swipe = null;
+  if(Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)){ const id = onQueueLead(); if(id) A.cqStep({id, dir: dx < 0 ? 1 : -1}); } }, {passive: true});
 
 /* ---------- lead detail ---------- */
 function detail(l){
@@ -171,7 +208,7 @@ function detail(l){
       ${blocked || done ? '' : `<div class="row wrap" style="gap:6px;margin-top:8px"><button class="btn xs" data-a="laScript" data-id="${l.id}" data-c="${x.id}">${ic('scroll-text', 12)}Call script</button>${x.email ? `<button class="btn xs" data-a="laDraft" data-id="${l.id}" data-c="${x.id}">${ic('mail', 12)}${perm === 'Permission confirmed' ? 'Outreach email' : 'Consent request'}</button><button class="btn xs" data-a="laPropOne" data-id="${l.id}">${ic('send', 12)}Send proposal</button>` : ''}<button class="btn xs" data-a="laConsent" data-id="${l.id}" data-c="${x.id}">${ic('badge-check', 12)}Record consent</button>${perm === 'Compliance review required' ? `<button class="btn xs" data-a="laClear" data-id="${l.id}" data-c="${x.id}">${ic('shield-check', 12)}Mark compliance reviewed</button>` : ''}<button class="btn xs danger" data-a="laDncContact" data-id="${l.id}" data-c="${x.id}">${ic('ban', 12)}Do not contact</button></div>`}</div>`;
   };
   const conv = (l.conversations || []).slice().reverse();
-  const html = `<div class="page">
+  const html = `<div class="page">${queueBar(l)}
     <div class="dh"><div class="dh-l"><span class="co-ic lg">${esc(initials(c.name || '?'))}</span><div><div class="row wrap" style="gap:8px"><h1>${esc(c.name)}</h1>${badge(r, REVIEW_TONE[r])}${l.belowThreshold ? badge('Below campaign threshold', 'gray') : ''}</div>
       <div class="meta">${esc((IND[l.industry] || IND.other).label)} · ${esc([c.city, c.province].filter(Boolean).join(', ') || 'Location unknown')} · ${l.id} · found ${l.createdAt ? fmtD(String(l.createdAt).slice(0, 10)) : '—'}</div></div></div>
       <div class="ph-act">${c.website ? `<a class="btn" href="${esc(/^https?:/.test(c.website) ? c.website : 'https://' + c.website)}" target="_blank" rel="noopener">${ic('globe', 14)}Website</a>` : ''}
@@ -214,7 +251,7 @@ function detail(l){
 }
 
 /* ---------- list actions ---------- */
-A.laGoCampaigns = () => { setv('laTab', 'campaigns'); go('leads'); };
+A.laGoCampaigns = () => { setv('laTab', 'autopilot'); go('leads'); };
 A.laF = (v, d, el) => { const f = F(); f[d.k] = el && el.type === 'checkbox' ? el.checked : v; f.page = 0; rerender(); };
 A.laQ = v => { F().q = v; F().page = 0; clearTimeout(A.laQ.t); A.laQ.t = setTimeout(() => { rerender(); const i = document.getElementById('la-q'); if(i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); };
 A.laReset = () => { UI.v.laF = null; rerender(); };
@@ -287,7 +324,7 @@ A.laDraft = d => {
   const isConsent = perm !== 'Permission confirmed';
   const m = isConsent ? LE.consentRequest(l, c, me_, opt) : LE.outreachDraft(l, c, me_, opt);
   const warn = !me_.name || !me_.email ? `<div class="callout amber" style="margin-bottom:12px">${ic('alert-triangle', 15)}<span>Add your sender name and email under <b>Providers & budget → Sender identity</b> so every message identifies you.</span></div>` : '';
-  const noOpt = !opt ? `<div class="callout amber" style="margin-bottom:12px">${ic('alert-triangle', 15)}<span>No opt-out link is set up yet, so the message relies on “reply STOP”. Add the n8n opt-out URL under Providers & budget.</span></div>` : '';
+  const noOpt = !opt ? `<div class="callout amber" style="margin-bottom:12px">${ic('alert-triangle', 15)}<span>No opt-out link is set up yet, so the message relies on “reply STOP”. Opt-out links are added automatically once the prospect has a contact token.</span></div>` : '';
   modal({title: isConsent ? 'Consent request (one per person)' : 'Outreach email', size: 'lg', body: `${warn}${noOpt}<div class="callout ${isConsent ? 'cyan' : 'green'}" style="margin-bottom:12px">${ic(isConsent ? 'shield' : 'badge-check', 15)}<span>${isConsent ? 'POPIA section 69 lets you ask for consent once. Send it yourself, then click <b>Mark as sent</b>; the CRM will block a second request.' : 'This person gave permission on ' + esc(fmtD(String((c.consent || {}).at || '').slice(0, 10))) + '. Nothing is sent automatically.'}</span></div>
     ${field('To', `<input class="inp" value="${esc(c.email)}" readonly>`)}${field('Subject', `<input class="inp" id="la-sub" value="${esc(m.subject)}">`)}<div class="field mt-12"><label>Message</label><textarea class="ta" id="la-body" style="min-height:280px">${esc(m.body)}</textarea></div>`,
     foot: `<button class="btn" data-a="laMail" data-to="${esc(c.email)}">${ic('external-link', 14)}Open in my email app</button>${isConsent ? `<button class="btn pri" data-a="laSent" data-id="${l.id}" data-c="${c.id}">${ic('check', 14)}Mark as sent</button>` : `<button class="btn pri" data-a="laSentMk" data-id="${l.id}" data-c="${c.id}">${ic('check', 14)}Log as sent</button>`}`});
@@ -327,9 +364,8 @@ function propBody(){
   const P = PROP, me_ = sender(), cur = P.ready[P.i];
   const first = P.ready.filter(r => r.p.mode === 'first').length, perm = P.ready.length - first;
   const warn = [];
-  if(!sendLive()) warn.push('Emails send through your n8n website workflow, which isn’t connected. Connect it under <b>Settings → Website sync</b> first.');
+  if(!sendLive()) warn.push('Emails send from the online CRM. Sign in to the online CRM first.');
   if(!me_.name || !me_.email) warn.push('Add your sender name and email under <b>Lead Acquisition → Providers & budget → Sender identity</b>.');
-  if(!cfg().optOutUrl) warn.push('No opt-out link is set, so emails rely on “reply STOP”. Add it under <b>Providers & budget</b>.');
   if(P.ready.length > P.left) warn.push(`Only <b>${P.left}</b> more can go out today (daily limit ${propCap()}, to protect your email reputation and Brevo’s free cap). The rest stay ready for tomorrow.`);
   const skipped = Object.entries(P.skipped);
   return `${warn.map(w => `<div class="callout amber" style="margin-bottom:10px">${ic('alert-triangle', 15)}<span>${w}</span></div>`).join('')}
@@ -554,7 +590,7 @@ A.laCampDel = d => confirmBox({title: 'Delete this campaign?', text: 'Prospects 
 
 /* ---------- providers & budget ---------- */
 let STATS = null, STATS_AT = 0;
-async function loadStats(){ if(!W.CRM_SB || Date.now() - STATS_AT < 30000) return; STATS_AT = Date.now(); try { const {data, error} = await W.CRM_SB.rpc('la_provider_stats'); if(!error){ STATS = data; if(ROUTE.page === 'leads' && uv('laTab') === 'providers' && !STACK.length) rerender(); } } catch(e){} }
+async function loadStats(){ if(!W.CRM_SB || Date.now() - STATS_AT < 30000) return; STATS_AT = Date.now(); try { const {data, error} = await W.CRM_SB.rpc('la_provider_stats'); if(!error){ STATS = data; if(ROUTE.page === 'leads' && ['autopilot', 'providers'].includes(uv('laTab')) && !STACK.length) rerender(); } } catch(e){} }
 function providersTab(){
   const L = cfg(); loadStats(); const U = (STATS && STATS.usage) || {}; const admin = !W.can || can('admin');
   const status = (p, pc) => { const u = U[p]; if(!pc.enabled) return badge('Disabled', 'gray');
@@ -582,6 +618,25 @@ A.laProv = (v, d) => { cfg().providers[d.p][d.k] = Math.max(0, +v || 0); save();
 A.laProvOn = (v, d, el) => { cfg().providers[d.p].enabled = el.checked; commit(el.checked ? 'Enabled' : 'Disabled'); };
 A.laSet = (v, d) => { cfg()[d.k] = d.k === 'optOutUrl' ? String(v).trim() : Math.max(0, +v || 0); save(); toast('Saved'); };
 A.laSender = (v, d) => { cfg().sender[d.k] = v; save(); };
+
+/* ---------- autopilot (runs on GitHub's servers every day; no n8n, no PC, no Claude needed) ---------- */
+const AUTOPILOT_JOBS = [
+  ['04:30', 'Morning run', 'Sends approved emails to Australia and the UAE, marks bounced addresses, checks Gmail for replies, writes due follow-ups, finds today’s leads (South African calls into the Sales pool, no-website email leads), checks their websites, then emails you the morning brief.'],
+  ['11:39', 'UK, Europe and South Africa send', 'Sends the emails you approved for the UK, Ireland, the Netherlands, Malta, Cyprus and South Africa.'],
+  ['16:43', 'USA send', 'Sends the emails you approved for the USA.']];
+function autopilotTab(){
+  loadStats();
+  const runs = ((STATS && STATS.recent) || []).filter(e => e.kind === 'autopilot').slice(0, 30);
+  const last = runs[0];
+  const tone = s => /ok|done|success/i.test(s || '') ? 'green' : /skip/i.test(s || '') ? 'gray' : 'red';
+  return `<div class="grid g-21"><div class="stack">
+    ${card(`${ic('calendar-clock', 15)} Every day, South African time`, `<div class="tw"><table class="tbl"><thead><tr><th>Time</th><th>Job</th><th>What it does</th></tr></thead><tbody>${AUTOPILOT_JOBS.map(([t, n, d]) => `<tr><td class="num strong">${t}</td><td class="strong">${n}</td><td class="wrap small">${d}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted xs" style="padding:8px 14px 14px">Runs on GitHub’s servers, so your computer can be off. Only emails you approved here are ever sent. No South African emails or calls on Sundays or South African public holidays.</p>`, {flush: true})}
+    ${card(`${ic('activity', 15)} Recent runs`, runs.length ? `<div class="tw" style="max-height:380px;overflow:auto"><table class="tbl"><thead><tr><th>When</th><th>Job</th><th>Result</th><th>Detail</th></tr></thead><tbody>${runs.map(e => `<tr><td class="num xs">${esc(String(e.at || '').slice(0, 16).replace('T', ' '))}</td><td class="small">${esc(e.request_type || '')}</td><td>${badge(e.status || '?', tone(e.status), 'nodot')}</td><td class="wrap xs">${esc(e.message || '')}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div style="padding:16px">${empty('activity', W.CLOUD_ON ? 'No runs reported yet' : 'Shows once you are online', 'Each run reports here when it finishes.')}</div>`, {flush: true})}</div>
+    <div class="stack">${card(`${ic('heart-pulse', 15)} Status`, last ? `<p class="small">Last run: <b>${esc(last.request_type || '')}</b> ${esc(String(last.at || '').slice(0, 16).replace('T', ' '))} ${badge(last.status || '?', tone(last.status), 'nodot')}</p>` : `<p class="small muted">Waiting for the first run.</p>`)}
+    ${card(`${ic('sparkles', 15)} Still done by Claude`, `<ul class="small" style="margin:0;padding-left:18px;line-height:1.6"><li>Checks the top 15 new email drafts by hand and rewrites weak ones.</li><li>Suggests an answer for every prospect reply (you send it).</li></ul><p class="muted xs" style="margin-top:8px">If Claude is offline, everything above still runs; drafts simply keep their automatic wording.</p>`)}</div></div>`;
+}
 
 /* ---------- suppression ---------- */
 function suppressionTab(){
